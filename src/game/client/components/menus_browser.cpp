@@ -793,11 +793,33 @@ void CMenus::RenderServerbrowserStatusBox(CUIRect StatusBox, bool WasListboxItem
 		Ui()->DoLabel(&PlayersOnline, aBuf, 12.0f, TEXTALIGN_MR);
 	}
 
-	// address info
+	// address info (+ JustClient Auto-Join button cleanly beside address box, never overlapping Connect)
 	{
 		CUIRect ServerAddrLabel, ServerAddrEditBox;
 		ServerAddr.Margin(2.0f, &ServerAddr);
 		ServerAddr.VSplitLeft(SearchExcludeAddrStrMax + 5.0f + ExcludeSearchIconMax + 5.0f, &ServerAddrLabel, &ServerAddrEditBox);
+
+		const CServerInfo *pSelectedInfo = (m_SelectedIndex >= 0 && m_SelectedIndex < ServerBrowser()->NumSortedServers()) ? ServerBrowser()->SortedGet(m_SelectedIndex) : nullptr;
+		const bool SelectedIsFull = pSelectedInfo &&
+					    ((pSelectedInfo->m_MaxClients > 0 && pSelectedInfo->m_NumClients >= pSelectedInfo->m_MaxClients) ||
+						    (pSelectedInfo->m_MaxPlayers > 0 && pSelectedInfo->m_NumPlayers >= pSelectedInfo->m_MaxPlayers));
+		const bool AutoJoinActive = GameClient()->m_JustClient.IsAutoJoinActive();
+		if(SelectedIsFull || AutoJoinActive)
+		{
+			CUIRect ButtonAutoJoin;
+			ServerAddrEditBox.VSplitRight(84.0f, &ServerAddrEditBox, &ButtonAutoJoin);
+			ServerAddrEditBox.VSplitRight(5.0f, &ServerAddrEditBox, nullptr);
+
+			const bool QueuedThis = AutoJoinActive && (!pSelectedInfo || GameClient()->m_JustClient.AutoJoinAddr() == pSelectedInfo->m_aAddress);
+			static CButtonContainer s_AutoJoinButton;
+			if(DoButton_Menu(&s_AutoJoinButton, QueuedThis ? Localize("Cancel") : Localize("Auto-Join"), QueuedThis ? 1 : 0, &ButtonAutoJoin))
+			{
+				if(QueuedThis)
+					GameClient()->m_JustClient.CancelAutoJoin();
+				else if(pSelectedInfo)
+					GameClient()->m_JustClient.StartAutoJoin(pSelectedInfo->m_aAddress, pSelectedInfo->m_aName);
+			}
+		}
 
 		Ui()->DoLabel(&ServerAddrLabel, Localize("Server address:"), 14.0f, TEXTALIGN_ML);
 		static CLineInput s_ServerAddressInput(g_Config.m_UiServerAddress, sizeof(g_Config.m_UiServerAddress));

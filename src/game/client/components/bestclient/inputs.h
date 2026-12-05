@@ -23,7 +23,7 @@ namespace BcInputs
 	bool DeltaOthers();
 	bool FOthers();
 	bool CloudOthers();
-	bool SubTickOthers();
+	bool JustOthers();
 	bool AnyOthers();
 	bool ImmediateOthers();
 } // namespace BcInputs

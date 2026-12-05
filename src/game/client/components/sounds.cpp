@@ -235,14 +235,66 @@ void CSounds::PlayAndRecord(int Channel, int SetId, float Volume, vec2 Position)
 	PlayAt(Channel, SetId, Volume, Position);
 }
 
+static float JustClientSoundVolumeScale(CGameClient *pGameClient, int Channel, int SetId, const vec2 *pPos)
+{
+	if(!g_Config.m_JcSndMixer)
+		return 1.0f;
+
+	if(SetId == SOUND_CHAT_SERVER || SetId == SOUND_CHAT_CLIENT || SetId == SOUND_CHAT_HIGHLIGHT)
+		return std::clamp(g_Config.m_JcSndVolChat, 0, 100) / 100.0f;
+
+	if(Channel != CSounds::CHN_WORLD)
+		return 1.0f;
+
+	bool IsLocal = true;
+	if(pPos && pGameClient && pGameClient->m_Snap.m_LocalClientId >= 0 && !pGameClient->m_Snap.m_SpecInfo.m_Active)
+	{
+		IsLocal = distance(*pPos, pGameClient->m_LocalCharacterPos) <= 112.0f;
+	}
+
+	if(!IsLocal)
+		return std::clamp(g_Config.m_JcSndVolOthers, 0, 100) / 100.0f;
+
+	switch(SetId)
+	{
+	case SOUND_HOOK_LOOP:
+	case SOUND_HOOK_ATTACH_GROUND:
+	case SOUND_HOOK_ATTACH_PLAYER:
+	case SOUND_HOOK_NOATTACH:
+		return std::clamp(g_Config.m_JcSndVolOwnHook, 0, 100) / 100.0f;
+	case SOUND_HAMMER_FIRE:
+	case SOUND_HAMMER_HIT:
+	case SOUND_GUN_FIRE:
+	case SOUND_SHOTGUN_FIRE:
+	case SOUND_GRENADE_FIRE:
+	case SOUND_LASER_FIRE:
+	case SOUND_WEAPON_SWITCH:
+		return std::clamp(g_Config.m_JcSndVolOwnHammer, 0, 100) / 100.0f;
+	case SOUND_PLAYER_PAIN_SHORT:
+	case SOUND_PLAYER_PAIN_LONG:
+	case SOUND_NINJA_FIRE:
+	case SOUND_NINJA_HIT:
+	case SOUND_PLAYER_DIE:
+		return std::clamp(g_Config.m_JcSndVolFreeze, 0, 100) / 100.0f;
+	default:
+		return 1.0f;
+	}
+}
+
 void CSounds::Play(int Channel, int SetId, float Volume)
 {
-	PlaySample(Channel, GetSampleId(SetId), 0, Volume);
+	const float Scale = JustClientSoundVolumeScale(GameClient(), Channel, SetId, nullptr);
+	if(Scale <= 0.001f)
+		return;
+	PlaySample(Channel, GetSampleId(SetId), 0, Volume * Scale);
 }
 
 void CSounds::PlayAt(int Channel, int SetId, float Volume, vec2 Position)
 {
-	PlaySampleAt(Channel, GetSampleId(SetId), 0, Volume, Position);
+	const float Scale = JustClientSoundVolumeScale(GameClient(), Channel, SetId, &Position);
+	if(Scale <= 0.001f)
+		return;
+	PlaySampleAt(Channel, GetSampleId(SetId), 0, Volume * Scale, Position);
 }
 
 void CSounds::Stop(int SetId)

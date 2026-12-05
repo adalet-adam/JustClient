@@ -249,12 +249,12 @@ void CClientIndicator::OnShutdown()
 
 bool CClientIndicator::IsPlayerBestClient(int ClientId) const
 {
-	if(Client()->State() != IClient::STATE_ONLINE)
+	if(!g_Config.m_JcSeeBestClientPlayers || Client()->State() != IClient::STATE_ONLINE)
 		return false;
 	for(const int LocalId : GameClient()->m_aLocalIds)
 	{
 		if(LocalId >= 0 && ClientId == LocalId)
-			return true;
+			return false;
 	}
 	if(m_PresenceCache.IsPresent(ClientId))
 		return true;
@@ -288,7 +288,7 @@ bool CClientIndicator::IsPlayerBestClient(int ClientId) const
 
 bool CClientIndicator::IsPlayerDeveloper(int ClientId) const
 {
-	if(Client()->State() != IClient::STATE_ONLINE)
+	if(!g_Config.m_JcSeeBestClientPlayers || Client()->State() != IClient::STATE_ONLINE)
 		return false;
 	if(m_DeveloperClientIds.find(ClientId) != m_DeveloperClientIds.end())
 		return true;
@@ -523,7 +523,7 @@ void CClientIndicator::OnUpdate()
 	const int64_t PerfStart = g_Config.m_DbgClientIndicator >= 2 ? Now : 0;
 	const int64_t TokenRefreshInterval = 5 * 60 * time_freq();
 
-	if(!m_pBrowserTask && !m_pBrowserJob && m_LastBrowserRefreshTick == 0)
+	if(g_Config.m_JcSeeBestClientPlayers && !m_pBrowserTask && !m_pBrowserJob && (m_LastBrowserRefreshTick == 0 || Now - m_LastBrowserRefreshTick >= 30 * time_freq()))
 		RefreshBrowserCache(false);
 
 	if(PresenceEnabled && !m_WasPresenceEnabled)
@@ -1301,7 +1301,8 @@ bool CClientIndicator::IsBrowserCacheRefreshing() const
 
 bool CClientIndicator::IsPresenceEnabled() const
 {
-	return Client()->State() == IClient::STATE_ONLINE;
+	// JustClient: never broadcast our own presence to BestClient indicator servers
+	return false;
 }
 
 const char *CClientIndicator::EffectiveSharedToken() const

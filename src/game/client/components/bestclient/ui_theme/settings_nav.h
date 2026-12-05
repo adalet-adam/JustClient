@@ -16,6 +16,7 @@ enum ESettingsNavGroup
 	SETTINGS_NAV_GROUP_DDNET = 0,
 	SETTINGS_NAV_GROUP_TCLIENT,
 	SETTINGS_NAV_GROUP_BESTCLIENT,
+	SETTINGS_NAV_GROUP_JUSTCLIENT,
 	SETTINGS_NAV_GROUP_HIDDEN,
 	SETTINGS_NAV_GROUP_COUNT,
 };
@@ -44,6 +45,10 @@ enum ESettingsNavLeaf
 	SETTINGS_NAV_LEAF_BC_OTHERS,
 	SETTINGS_NAV_LEAF_BC_CONFIGS,
 	SETTINGS_NAV_LEAF_BC_INFO,
+	SETTINGS_NAV_LEAF_JC_PERFORMANCE,
+	SETTINGS_NAV_LEAF_JC_LATENCY,
+	SETTINGS_NAV_LEAF_JC_QOL,
+	SETTINGS_NAV_LEAF_JC_CLIPS,
 	SETTINGS_NAV_LEAF_HD_RANDOM_INFO,
 	SETTINGS_NAV_LEAF_HD_FAKE_PING,
 	SETTINGS_NAV_LEAF_HD_SETTINGS,
@@ -55,11 +60,12 @@ struct SSettingsLeafTarget
 	int m_SettingsPage = 0;
 	int m_TClientTab = 0;
 	int m_BestClientTab = 0;
+	int m_JustClientTab = 0;
 	int m_HiddenTab = 0;
 };
 
 SSettingsLeafTarget LeafTarget(int Leaf);
-int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int HiddenTab = 0);
+int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int JustClientTab = 0, int HiddenTab = 0);
 int GroupForLeaf(int Leaf);
 bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags);
 

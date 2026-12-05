@@ -109,10 +109,9 @@ void CSmoothTime::Update(CGraph *pGraph, int64_t Target, int TimeLeft, EAdjustDi
 		if(m_aAdjustSpeed[AdjustDirection] < 2.0f)
 			m_aAdjustSpeed[AdjustDirection] = 2.0f;
 
-		// bestclient: allow bounded recovery in the opposite direction so ping spikes don't inflate latency for 10-15s
-		const EAdjustDirection RecoveryDir = AdjustDirection == ADJUSTDIRECTION_UP ? ADJUSTDIRECTION_DOWN : ADJUSTDIRECTION_UP;
-		if(m_SpikeCounter == 0 && m_aAdjustSpeed[RecoveryDir] < 1.25f)
-			m_aAdjustSpeed[RecoveryDir] = std::min(1.25f, m_aAdjustSpeed[RecoveryDir] + 0.08f);
+		// JustClient: only gently recover m_PredictedTime downward after ping spikes; never speed up m_aGameTime upward (prevents spectator stutter)
+		if(AdjustDirection == ADJUSTDIRECTION_UP && m_SpikeCounter == 0 && m_aAdjustSpeed[ADJUSTDIRECTION_DOWN] < 0.8f)
+			m_aAdjustSpeed[ADJUSTDIRECTION_DOWN] = std::min(0.8f, m_aAdjustSpeed[ADJUSTDIRECTION_DOWN] + 0.04f);
 	}
 
 	if(UpdateTimer)

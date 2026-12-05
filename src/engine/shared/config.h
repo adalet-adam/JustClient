@@ -70,7 +70,7 @@ enum
 	BC_INPUTS_DELTA,
 	BC_INPUTS_F,
 	BC_INPUTS_CLOUD,
-	BC_INPUTS_SUBTICK,
+	BC_INPUTS_JUST,
 };
 // bestclient
 

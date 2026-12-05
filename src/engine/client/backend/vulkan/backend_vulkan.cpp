@@ -2565,6 +2565,7 @@ protected:
 		}
 
 		bool WantPresentPacing =
+			!g_Config.m_JcUltraFps &&
 			g_Config.m_GfxPresentPacing == 1 &&
 			g_Config.m_GfxVsync == 0 &&
 			!BcMotionBlurEnabled() &&
@@ -2590,6 +2591,15 @@ protected:
 		}
 		else
 		{
+			// JustClient: Reflex-style low-latency frame pacing (wait for previous presented frame's GPU fence
+			// so GPU queue depth stays at 0 and the acquired frame uses the freshest possible input).
+			if(g_Config.m_JcVulkanLowLatencyPacing != 0 &&
+				m_LastPresentedSwapChainImageIndex < m_vQueueSubmitFences.size() &&
+				m_vQueueSubmitFences[m_LastPresentedSwapChainImageIndex] != VK_NULL_HANDLE)
+			{
+				vkWaitForFences(m_VKDevice, 1, &m_vQueueSubmitFences[m_LastPresentedSwapChainImageIndex], VK_TRUE, 16000000ULL);
+			}
+
 			auto AcqResult = vkAcquireNextImageKHR(m_VKDevice, m_VKSwapChain, std::numeric_limits<uint64_t>::max(), m_AcquireImageSemaphore, VK_NULL_HANDLE, &m_CurImageIndex);
 			if(AcqResult != VK_SUCCESS)
 			{
@@ -3076,7 +3086,8 @@ protected:
 		SamplerInfo.compareEnable = VK_FALSE;
 		SamplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
 		SamplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-		SamplerInfo.mipLodBias = (m_GlobalTextureLodBIAS / 1000.0f);
+		const float SharpnessBias = -(std::clamp(g_Config.m_JcVulkanSharpness, 0, 100) / 100.0f) * 1.5f;
+		SamplerInfo.mipLodBias = (m_GlobalTextureLodBIAS / 1000.0f) + SharpnessBias;
 		SamplerInfo.minLod = -1000;
 		SamplerInfo.maxLod = 1000;
 
@@ -3912,9 +3923,45 @@ public:
 			vLayersCStr.emplace_back(Layer.c_str());
 
 		std::vector<const char *> vExtCStr;
-		vExtCStr.reserve(vVKExtensions.size() + 1);
+		vExtCStr.reserve(vVKExtensions.size() + 2);
 		for(const auto &Ext : vVKExtensions)
 			vExtCStr.emplace_back(Ext.c_str());
+
+#ifdef VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME
+		{
+			uint32_t AvailExtCount = 0;
+			if(vkEnumerateInstanceExtensionProperties(nullptr, &AvailExtCount, nullptr) == VK_SUCCESS && AvailExtCount > 0)
+			{
+				std::vector<VkExtensionProperties> vAvailExts(AvailExtCount);
+				if(vkEnumerateInstanceExtensionProperties(nullptr, &AvailExtCount, vAvailExts.data()) == VK_SUCCESS)
+				{
+					bool HasColorSpaceExt = false;
+					for(const auto &Prop : vAvailExts)
+					{
+						if(str_comp(Prop.extensionName, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) == 0)
+						{
+							HasColorSpaceExt = true;
+							break;
+						}
+					}
+					if(HasColorSpaceExt)
+					{
+						bool AlreadyAdded = false;
+						for(const char *pName : vExtCStr)
+						{
+							if(str_comp(pName, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) == 0)
+							{
+								AlreadyAdded = true;
+								break;
+							}
+						}
+						if(!AlreadyAdded)
+							vExtCStr.emplace_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
+					}
+				}
+			}
+		}
+#endif
 
 #ifdef VK_EXT_debug_utils
 		if(TryDebugExtensions && (g_Config.m_DbgGfx == DEBUG_GFX_MODE_MINIMUM || g_Config.m_DbgGfx == DEBUG_GFX_MODE_ALL))
@@ -4374,7 +4421,7 @@ public:
 		{
 			VKIOMode = VK_PRESENT_MODE_FIFO_KHR;
 		}
-		else if(g_Config.m_BcVulkanTearFree)
+		else if(g_Config.m_JcVulkanTearFree)
 		{
 			VKIOMode = VK_PRESENT_MODE_MAILBOX_KHR;
 		}
@@ -4389,7 +4436,7 @@ public:
 		}
 
 		log_warn("gfx/vulkan", "Requested presentation mode was not available. Falling back to secondary mode.");
-		VKIOMode = g_Config.m_GfxVsync ? VK_PRESENT_MODE_FIFO_RELAXED_KHR : (g_Config.m_BcVulkanTearFree ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_MAILBOX_KHR);
+		VKIOMode = g_Config.m_GfxVsync ? VK_PRESENT_MODE_FIFO_RELAXED_KHR : (g_Config.m_JcVulkanTearFree ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_MAILBOX_KHR);
 		for(const auto &Mode : vPresentModeList)
 		{
 			if(Mode == VKIOMode)
@@ -4416,7 +4463,7 @@ public:
 	uint32_t GetNumberOfSwapImages(const VkSurfaceCapabilitiesKHR &VKCapabilities)
 	{
 		// MAILBOX needs at least 3 images (1 displaying, 1 queued latest, 1 rendering) to stay completely non-blocking and tear-free.
-		const bool WantMinImages = g_Config.m_BcVulkanMinSwapImages != 0 && g_Config.m_GfxVsync == 0 && !g_Config.m_BcVulkanTearFree;
+		const bool WantMinImages = g_Config.m_JcVulkanMinSwapImages != 0 && g_Config.m_GfxVsync == 0 && !g_Config.m_JcVulkanTearFree;
 		uint32_t ImgNumber = WantMinImages ? std::max<uint32_t>(VKCapabilities.minImageCount, 2u) : std::max<uint32_t>(VKCapabilities.minImageCount + 1, 3u);
 		if(IsVerbose())
 		{
@@ -4518,6 +4565,29 @@ public:
 			m_VKSurfFormat.colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 			log_warn("gfx/vulkan", "Surface format was undefined. This can potentially cause bugs.");
 			return true;
+		}
+
+		if(g_Config.m_JcVulkanHdr != 0)
+		{
+			for(const auto &FindFormat : vSurfFormatList)
+			{
+				if(FindFormat.format == VK_FORMAT_R16G16B16A16_SFLOAT && FindFormat.colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT)
+				{
+					m_VKSurfFormat = FindFormat;
+					log_info("gfx/vulkan", "JustClient HDR enabled (scRGB 16-bit float).");
+					return true;
+				}
+			}
+			for(const auto &FindFormat : vSurfFormatList)
+			{
+				if(FindFormat.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 && FindFormat.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT)
+				{
+					m_VKSurfFormat = FindFormat;
+					log_info("gfx/vulkan", "JustClient HDR enabled (HDR10 ST2084 10-bit).");
+					return true;
+				}
+			}
+			log_info("gfx/vulkan", "JustClient HDR requested, using sRGB swapchain with live HDR tone-mapping.");
 		}
 
 		for(const auto &FindFormat : vSurfFormatList)
@@ -5545,6 +5615,13 @@ public:
 		VkPipelineColorBlendStateCreateInfo ColorBlending{};
 
 		GetStandardPipelineInfo(InputAssembly, Viewport, Scissor, ViewportState, Rasterizer, Multisampling, ColorBlendAttachment, ColorBlending);
+		if(BlendMode == VULKAN_BACKEND_BLEND_MODE_ADDITATIVE)
+		{
+			ColorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+			ColorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+			ColorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+			ColorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		}
 		InputAssembly.topology = IsLinePrim ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 
 		VkPipelineLayoutCreateInfo PipelineLayoutInfo{};

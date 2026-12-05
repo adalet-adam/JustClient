@@ -270,7 +270,7 @@ void CClient::SendBClientInfo(int Conn)
 
 void CClient::SendInfo(int Conn)
 {
-	SendBClientInfo(Conn);
+	// JustClient: do not send BestClient/TClient identity UUID packets (NETMSG_IAMBESTCLIENT / NETMSG_IAMTATER)
 
 	CMsgPacker MsgVer(NETMSG_CLIENTVER, true);
 	MsgVer.AddRaw(&m_ConnectionId, sizeof(m_ConnectionId));
@@ -1368,11 +1368,11 @@ void CClient::RefreshRenderIntraTicks()
 
 	const int64_t CurTickStart = m_aapSnapshots[Dummy][SNAP_CURRENT]->m_Tick * Freq / TickSpeed;
 	const int64_t PrevTickStart = m_aapSnapshots[Dummy][SNAP_PREV]->m_Tick * Freq / TickSpeed;
-	if(CurTickStart > PrevTickStart)
+	if(CurTickStart > PrevTickStart && !GameClient()->IsSpectating())
 	{
-		m_aGameIntraTick[Dummy] = std::clamp((GameNow - PrevTickStart) / (float)(CurTickStart - PrevTickStart), 0.0f, 1.0f);
-		m_aGameTickTime[Dummy] = std::max(0.0f, (GameNow - PrevTickStart) / (float)Freq);
-		m_aGameIntraTickSincePrev[Dummy] = std::max(0.0f, (GameNow - PrevTickStart) / (float)(Freq / TickSpeed));
+		m_aGameIntraTick[Dummy] = (GameNow - PrevTickStart) / (float)(CurTickStart - PrevTickStart);
+		m_aGameTickTime[Dummy] = (GameNow - PrevTickStart) / (float)Freq;
+		m_aGameIntraTickSincePrev[Dummy] = (GameNow - PrevTickStart) / (float)(Freq / TickSpeed);
 	}
 
 	const int CurPredTick = m_aPredTick[Dummy];
@@ -2579,15 +2579,15 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 						int64_t Now = m_aGameTime[Conn].Get(time_get());
 						int64_t TickStart = GameTick * time_freq() / GameTickSpeed();
 						int64_t TimeLeft = (TickStart - Now) * 1000 / time_freq();
-						// bestclient: adaptive low-latency world clock boost (trims vanilla 20ms snapshot buffer safely)
+						// JustClient: adaptive low-latency world clock boost (disabled in spectator mode for silky-smooth interpolation)
 						int64_t BoostTime = 0;
-						if(g_Config.m_BcWorldClockBoostMs > 0 && Conn < NUM_DUMMIES)
+						if(g_Config.m_JcWorldClockBoostMs > 0 && Conn < NUM_DUMMIES && !GameClient()->IsSpectating())
 						{
-							const float MaxBoost = (float)std::clamp(g_Config.m_BcWorldClockBoostMs, 0, 18);
-							if(TimeLeft < 2)
-								m_aWorldClockAdaptiveBoostMs[Conn] = std::max(0.0f, m_aWorldClockAdaptiveBoostMs[Conn] - 4.0f);
-							else if(TimeLeft > 5)
-								m_aWorldClockAdaptiveBoostMs[Conn] = std::min(MaxBoost, m_aWorldClockAdaptiveBoostMs[Conn] + 0.35f);
+							const float MaxBoost = (float)std::clamp(g_Config.m_JcWorldClockBoostMs, 0, 18);
+							if(TimeLeft < 4)
+								m_aWorldClockAdaptiveBoostMs[Conn] = std::max(0.0f, m_aWorldClockAdaptiveBoostMs[Conn] - 5.0f);
+							else if(TimeLeft > 8)
+								m_aWorldClockAdaptiveBoostMs[Conn] = std::min(MaxBoost, m_aWorldClockAdaptiveBoostMs[Conn] + 0.2f);
 							BoostTime = (int64_t)(m_aWorldClockAdaptiveBoostMs[Conn] * time_freq() / 1000.0f);
 						}
 						else if(Conn < NUM_DUMMIES)
@@ -3076,7 +3076,7 @@ void CClient::UpdateDemoIntraTimers()
 void CClient::Update()
 {
 	// bestclient
-	const bool UltraLoop = g_Config.m_GfxPresentPacing == 2 && g_Config.m_GfxVsync == 0 && !m_EditorActive;
+	const bool UltraLoop = g_Config.m_JcUltraFps != 0 && g_Config.m_GfxVsync == 0 && !m_EditorActive;
 	const int64_t UpNow = time_get();
 	static int64_t s_LastNetPump = 0;
 	if(!UltraLoop || m_InputPolledThisIter || s_LastNetPump == 0 || (UpNow - s_LastNetPump) >= time_freq() / 4000)
@@ -3215,7 +3215,7 @@ void CClient::Update()
 				if(NewPredTick > m_aPredTick[g_Config.m_ClDummy])
 				{
 					// bestclient: pull freshest mouse/keyboard events right before sending this 50 Hz tick
-					if(g_Config.m_BcPresendInputPoll)
+					if(g_Config.m_JcPresendInputPoll)
 					{
 						bool PolledPreSend = false;
 						if(Input()->PollIfPending(&PolledPreSend))
@@ -3239,7 +3239,7 @@ void CClient::Update()
 					(g_Config.m_BcInputs == BC_INPUTS_DELTA && g_Config.m_BcDeltaInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_F && g_Config.m_BcFInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputAmount > 0) ||
-					(g_Config.m_BcInputs == BC_INPUTS_SUBTICK && g_Config.m_BcSubTickAmount > 0);
+					(g_Config.m_BcInputs == BC_INPUTS_JUST && g_Config.m_JcJustInputAmount > 0);
 				if(HasFastInput && GameClient()->CheckNewInput())
 				{
 					Repredict = true;
@@ -3634,9 +3634,10 @@ void CClient::Run()
 #if defined(CONF_VIDEORECORDER)
 		IsVideoRec = IVideo::Current() != nullptr;
 #endif
-		const bool UltraPresentSkip = (g_Config.m_GfxPresentPacing == 2) && (g_Config.m_GfxVsync == 0) && !m_EditorActive && !IsVideoRec;
+		const bool UltraPresentSkip = (g_Config.m_JcUltraFps != 0) && (g_Config.m_GfxVsync == 0) && !m_EditorActive && !IsVideoRec;
 		const int MonitorHz = g_Config.m_GfxScreenRefreshRate > 0 ? g_Config.m_GfxScreenRefreshRate : 144;
-		const int TargetPresentHz = g_Config.m_GfxPresentRate > 0 ? g_Config.m_GfxPresentRate : std::clamp(MonitorHz * 2, 240, 1000);
+		const int EffectivePresentRate = g_Config.m_JcPresentRate > 0 ? g_Config.m_JcPresentRate : g_Config.m_GfxPresentRate;
+		const int TargetPresentHz = EffectivePresentRate > 0 ? EffectivePresentRate : std::clamp(MonitorHz * 2, 240, 1000);
 		const int64_t PresentInterval = time_freq() / TargetPresentHz;
 		const bool VisualRenderDue = !UltraPresentSkip || (m_LastVisualRenderTime == 0) || ((LoopStart - m_LastVisualRenderTime) >= PresentInterval);
 
@@ -3849,7 +3850,7 @@ void CClient::Run()
 				if(VisualRenderDue)
 				{
 					// bestclient: late input poll right before visual render; immediately consume events in OnUpdate()
-					if(g_Config.m_BcLateInputPoll)
+					if(g_Config.m_JcLateInputPoll)
 					{
 						bool PolledLate = false;
 						if(Input()->PollIfPending(&PolledLate))
@@ -4470,8 +4471,8 @@ void CClient::SaveReplay(const int Length, const char *pFilename)
 		}
 		else
 		{
-			// bestclient
-			if(str_startswith(pFilename, "rollback/"))
+			// bestclient / JustClient
+			if(str_startswith(pFilename, "rollback/") || str_startswith(pFilename, "justclient_clips/"))
 				str_format(aFilename, sizeof(aFilename), "demos/%s.demo", pFilename);
 			else
 				str_format(aFilename, sizeof(aFilename), "demos/replays/%s.demo", pFilename);

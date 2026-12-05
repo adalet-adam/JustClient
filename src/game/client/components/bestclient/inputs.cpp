@@ -53,11 +53,11 @@ namespace
 		return g_Config.m_BcFInputAmount / 1000.0f;
 	}
 
-	float SubTickModeOffsetTicks()
+	float JustModeOffsetTicks()
 	{
-		if(g_Config.m_BcInputs != BC_INPUTS_SUBTICK || g_Config.m_BcSubTickAmount <= 0)
+		if(g_Config.m_BcInputs != BC_INPUTS_JUST || g_Config.m_JcJustInputAmount <= 0)
 			return 0.0f;
-		return std::clamp(g_Config.m_BcSubTickAmount, 0, 150) / 100.0f;
+		return std::clamp(g_Config.m_JcJustInputAmount, 0, 150) / 100.0f;
 	}
 } // namespace
 
@@ -70,7 +70,7 @@ float BcInputs::EffectiveOffsetTicks()
 	case BC_INPUTS_SAIKO: return SaikoModeOffsetTicks();
 	case BC_INPUTS_DELTA: return DeltaModeOffsetTicks();
 	case BC_INPUTS_F: return FModeOffsetTicks();
-	case BC_INPUTS_SUBTICK: return SubTickModeOffsetTicks();
+	case BC_INPUTS_JUST: return JustModeOffsetTicks();
 	default: return 0.0f;
 	}
 }
@@ -79,6 +79,8 @@ int BcInputs::PredictionTicks(float OffsetTicks)
 {
 	if(OffsetTicks <= 0.0f)
 		return 0;
+	if(g_Config.m_BcInputs == BC_INPUTS_JUST)
+		return 1;
 	return (int)std::ceil(OffsetTicks);
 }
 
@@ -161,17 +163,17 @@ bool BcInputs::CloudOthers()
 	return g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputOthers != 0;
 }
 
-bool BcInputs::SubTickOthers()
+bool BcInputs::JustOthers()
 {
-	return g_Config.m_BcInputs == BC_INPUTS_SUBTICK && g_Config.m_BcSubTickOthers != 0;
+	return g_Config.m_BcInputs == BC_INPUTS_JUST && g_Config.m_JcJustInputOthers != 0;
 }
 
 bool BcInputs::AnyOthers()
 {
-	return FastOthers() || BestOthers() || SaikoOthers() || DeltaOthers() || FOthers() || CloudOthers() || SubTickOthers();
+	return FastOthers() || BestOthers() || SaikoOthers() || DeltaOthers() || FOthers() || CloudOthers() || JustOthers();
 }
 
 bool BcInputs::ImmediateOthers()
 {
-	return BestOthers() || SaikoOthers() || DeltaOthers() || SubTickOthers();
+	return BestOthers() || SaikoOthers() || DeltaOthers() || JustOthers();
 }

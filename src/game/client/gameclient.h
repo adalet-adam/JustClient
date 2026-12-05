@@ -52,6 +52,7 @@
 #include "components/bestclient/process_priority.h" // bestclient
 #include "components/bestclient/quick_binds.h" // bestclient
 #include "components/bestclient/rollback_demo.h" // bestclient
+#include "components/justclient/justclient.h" // JustClient
 #include "components/bestclient/hidden_menu.h" // bestclient
 #include "components/bestclient/info_randomizer.h" // bestclient
 #include "components/bestclient/snap_tap.h" // bestclient
@@ -252,6 +253,7 @@ public:
 	CFlyingNamePlates m_FlyingNamePlates; // bestclient
 	CQuickBinds m_QuickBinds; // bestclient
 	CRollbackDemo m_RollbackDemo; // bestclient
+	CJustClient m_JustClient; // JustClient
 	CFastActions m_FastActions; // bestclient
 	CHiddenMenu m_HiddenMenu; // bestclient
 	CInfoRandomizer m_InfoRandomizer; // bestclient
@@ -375,6 +377,9 @@ private:
 	int m_aLastInstantEventTick[NUM_DUMMIES] = {-1, -1}; // bestclient
 	int m_aLastInstantEventMask[NUM_DUMMIES] = {0, 0}; // bestclient
 	vec2 m_SubTickErrorOffset = vec2(0.0f, 0.0f); // bestclient
+	int m_aJustLastServerTick[NUM_DUMMIES] = {-1, -1}; // bestclient
+	vec2 m_aJustPredVel[200] = {}; // bestclient
+	int m_aJustPredVelTick[200] = {}; // bestclient
 	CNetObjHandler m_NetObjHandler;
 	protocol7::CNetObjHandler m_NetObjHandler7;
 
@@ -1237,6 +1242,7 @@ public:
 	float m_SmoothIntraTick = 0;
 	bool CheckNewInput() override;
 	bool HasCriticalInputChange(bool &OutActionChange) const override; // bestclient
+	bool IsSpectating() const override { return m_Snap.m_SpecInfo.m_Active; } // JustClient
 	std::optional<CServerInfo> m_ConnectServerInfo = std::nullopt;
 	void SetConnectInfo(const NETADDR *pAddress) override;
 	const char *GetComponentName(const CComponent *pComp) const;

@@ -118,13 +118,7 @@ MACRO_CONFIG_INT(BcToggleSmallSens, bc_toggle_small_sens, 0, 0, 1, CFGFLAG_CLIEN
 
 // Inputs
 MACRO_CONFIG_INT(BcInputDebounce, bc_input_debounce, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Preserve button presses shorter than one simulation tick")
-MACRO_CONFIG_INT(BcLateInputPoll, bc_late_input_poll, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Poll fresh mouse/keyboard events right before visual frame rendering")
-MACRO_CONFIG_INT(BcPresendInputPoll, bc_presend_input_poll, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Poll fresh mouse/keyboard events right before sending each 50 Hz input tick")
-MACRO_CONFIG_INT(BcFastVisualHook, bc_fast_visual_hook, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Synchronize visual hook tip and weapon attack timing with fast input offset")
-MACRO_CONFIG_INT(BcVisualExtrapMs, bc_visual_extrap_ms, 6, 0, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collision-safe micro visual extrapolation for local tee in milliseconds (0 = off)")
-MACRO_CONFIG_INT(BcVulkanMinSwapImages, bc_vulkan_min_swap_images, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use minimum Vulkan swapchain image count in immediate mode when vsync is off")
-MACRO_CONFIG_INT(BcVulkanTearFree, bc_vulkan_tear_free, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Prefer Vulkan MAILBOX (tear-free fast sync, uncapped FPS) over IMMEDIATE when vsync is off")
-MACRO_CONFIG_INT(BcInputs, bc_inputs, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input prediction mode (0 = off, 1 = fast, 2 = best, 3 = saiko, 4 = delta, 5 = f, 6 = cloud, 7 = subtick)")
+MACRO_CONFIG_INT(BcInputs, bc_inputs, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Input prediction mode (0 = off, 1 = fast, 2 = best, 3 = saiko, 4 = delta, 5 = f, 6 = cloud, 7 = just)")
 MACRO_CONFIG_INT(BcBestInputAmount, bc_best_input_amount, 0, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input prediction amount in 0.01 ticks")
 MACRO_CONFIG_INT(BcBestInputSmoothing, bc_best_input_smoothing, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input smoothing amount (0-100%)")
 MACRO_CONFIG_INT(BcBestInputLatencyComp, bc_best_input_latency_comp, 0, 0, 50, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Best input latency compensation (0-50%)")
@@ -138,11 +132,6 @@ MACRO_CONFIG_INT(BcFInputAmount, bc_f_input_amount, 0, 0, 5000, CFGFLAG_CLIENT |
 MACRO_CONFIG_INT(BcFInputOthers, bc_f_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply F input to other tees")
 MACRO_CONFIG_INT(BcCloudInputAmount, bc_cloud_input_amount, 0, 0, 500, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Cloud input amount in 0.01 ticks")
 MACRO_CONFIG_INT(BcCloudInputOthers, bc_cloud_input_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply cloud input to other tees")
-MACRO_CONFIG_INT(BcSubTickAmount, bc_subtick_amount, 100, 0, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "SubTick visual physics amount in 0.01 ticks")
-MACRO_CONFIG_INT(BcSubTickErrorDecay, bc_subtick_error_decay, 45, 0, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "SubTick misprediction error decay time in ms (0 = off)")
-MACRO_CONFIG_INT(BcSubTickOthers, bc_subtick_others, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply SubTick input to other tees")
-MACRO_CONFIG_INT(BcWorldClockBoostMs, bc_world_clock_boost_ms, 14, 0, 18, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Low-latency world snapshot clock boost in ms (0 = vanilla 20ms buffer, auto-backs off on jitter)")
-MACRO_CONFIG_INT(BcInstantEvents, bc_instant_events, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Trigger predicted jump/hook sounds and effects immediately on fast/subtick input without waiting for tick boundary")
 MACRO_CONFIG_INT(BcAutoMargin, bc_auto_margin, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto margin")
 
 // MuteOthers
@@ -251,7 +240,7 @@ MACRO_CONFIG_INT(BcMenuUiTabSide, bc_menu_ui_tab_side, 1, 0, 1, CFGFLAG_CLIENT |
 MACRO_CONFIG_INT(BcMenuUiNewColorPicker, bc_menu_ui_new_color_picker, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use better color picker style when Better UI is enabled")
 MACRO_CONFIG_INT(BcMenuUiBetterFont, bc_menu_ui_better_font, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Use Better font (Actay Wide Bold) instead of default/TClient font")
 MACRO_CONFIG_INT(BcShowStylePicker, bc_show_style_picker, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show one-time menu UI style picker on first launch")
-MACRO_CONFIG_INT(BcSettingsNavExpanded, bc_settings_nav_expanded, 0, 0, 7, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Better settings nav expanded groups (bit 0 = DDNet, 1 = TClient, 2 = BestClient)")
+MACRO_CONFIG_INT(BcSettingsNavExpanded, bc_settings_nav_expanded, 0, 0, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Better settings nav expanded groups (bit 0 = DDNet, 1 = TClient, 2 = BestClient, 3 = JustClient)")
 
 // UI Themes
 MACRO_CONFIG_INT(BcUiThemes, bc_ui_themes, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable UI Themes")

@@ -409,6 +409,7 @@ public:
 	// TClient
 	virtual bool CheckNewInput() = 0;
 	virtual bool HasCriticalInputChange(bool &OutActionChange) const = 0; // bestclient
+	virtual bool IsSpectating() const { return false; } // JustClient
 	virtual void SetConnectInfo(const NETADDR *pAddress) = 0;
 
 	virtual void OnConsoleInit() = 0;

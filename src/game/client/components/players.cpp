@@ -584,7 +584,7 @@ void CPlayers::RenderHook(
 	{
 		HookPos = mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Player.m_HookX, Player.m_HookY), Intra);
 		// bestclient: synchronize flying/retracting hook tip with fast input visual offset
-		if(g_Config.m_BcFastVisualHook &&
+		if(g_Config.m_JcFastVisualHook &&
 			ClientId == GameClient()->m_Snap.m_LocalClientId &&
 			GameClient()->m_aClients[ClientId].m_IsPredicted &&
 			!GameClient()->m_Snap.m_SpecInfo.m_Active &&
@@ -781,7 +781,7 @@ void CPlayers::RenderPlayer(
 	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsPredictedLocal && GameClient()->AntiPingGunfire())
 	{
 		PredictLocalWeapons = true;
-		const float FastAttackOffset = (g_Config.m_BcFastVisualHook && ClientId == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
+		const float FastAttackOffset = (g_Config.m_JcFastVisualHook && ClientId == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastAttackOffset + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
 		LastAttackTime = (s_LastPredIntraTick + FastAttackOffset + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
 	}

@@ -247,7 +247,8 @@ void CGameClient::OnConsoleInit()
 					      &m_KeyBinder,
 					      &m_GameConsole,
 					      &m_MenuBackground,
-					      &m_HudEditor}); // bestclient
+					      &m_HudEditor, // bestclient
+					      &m_JustClient}); // JustClient
 
 	// build the list of components that actually override OnUpdate()
 	m_vpUpdate.insert(m_vpUpdate.end(), {&m_Skins,
@@ -261,7 +262,8 @@ void CGameClient::OnConsoleInit()
 						    &m_ClientIndicator,
 						    &m_VoiceChat,
 						    &m_InfoRandomizer,
-						    &m_BestClient});
+						    &m_BestClient,
+						    &m_JustClient});
 
 	// Locate 2D HUD cache range [m_MusicPlayer .. m_Menus) for Exordium-style HUD caching
 	m_HudCacheStartIndex = m_vpAll.size();
@@ -282,6 +284,7 @@ void CGameClient::OnConsoleInit()
 						  &m_HudEditor, // bestclient
 						  &m_Binds.m_SpecialBinds,
 						  &m_GameConsole,
+						  &m_JustClient, // JustClient (Ctrl+K Command Palette)
 						  &m_Chat, // chat has higher prio, due to that you can quit it by pressing esc
 						  &m_Scoreboard,
 						  &m_Motd, // for pressing esc to remove it
@@ -1066,6 +1069,7 @@ void CGameClient::OnRender()
 			!m_FastActions.IsActive() &&
 			!m_Spectator.IsActive() &&
 			!m_HudEditor.IsActive() &&
+			!m_JustClient.IsPaletteOpen() &&
 			!m_Motd.IsActive() &&
 			!m_AdminPanel.IsActive();
 
@@ -1103,6 +1107,7 @@ void CGameClient::OnRender()
 			}
 
 			m_Hud.RenderCursorLive();
+			m_JustClient.RenderWorldAndHud();
 
 			for(size_t i = m_HudCacheEndIndex; i < m_vpAll.size(); ++i)
 				m_vpAll[i]->OnRender();
@@ -1112,6 +1117,8 @@ void CGameClient::OnRender()
 			m_HudCacheValid = false;
 			for(auto &pComponent : m_vpAll)
 			{
+				if(pComponent == &m_Menus)
+					m_JustClient.RenderWorldAndHud();
 				pComponent->OnRender();
 			}
 		}
@@ -3272,17 +3279,28 @@ void CGameClient::OnPredict()
 	int FinalTickSelf = FinalTickRegular + FastInputTicks; // the final tick for just our local tee
 	int FinalTickOthers = FinalTickRegular + FastInputTicksOthers; // bestclient
 
-	// bestclient: snapshot previous predicted position at FinalTickSelf to detect true server mispredictions only
-	bool SubTickHasOldPred = false;
-	vec2 SubTickOldPredPos = vec2(0.0f, 0.0f);
-	if(g_Config.m_BcInputs == BC_INPUTS_SUBTICK && g_Config.m_BcSubTickErrorDecay > 0 &&
-		m_Snap.m_LocalClientId >= 0 && FinalTickSelf > 0 &&
-		m_aClients[m_Snap.m_LocalClientId].m_aPredTick[FinalTickSelf % 200] == FinalTickSelf)
+	// JustClient: snapshot previous predicted position + velocity at FinalTickRegular ONLY when a new server snapshot arrives
+	// so mid-tick local key presses (CheckNewInput) are NEVER treated as mispredictions.
+	const int JustServerTick = Client()->GameTick(g_Config.m_ClDummy);
+	const bool JustNewServerTick = JustServerTick != m_aJustLastServerTick[g_Config.m_ClDummy];
+	m_aJustLastServerTick[g_Config.m_ClDummy] = JustServerTick;
+	bool JustHasOldPred = false;
+	bool JustHasOldVel = false;
+	vec2 JustOldPredPos = vec2(0.0f, 0.0f);
+	vec2 JustOldPredVel = vec2(0.0f, 0.0f);
+	if(g_Config.m_BcInputs == BC_INPUTS_JUST && g_Config.m_JcJustInputErrorDecay > 0 &&
+		JustNewServerTick &&
+		m_Snap.m_LocalClientId >= 0 && FinalTickRegular > 0 &&
+		m_aClients[m_Snap.m_LocalClientId].m_aPredTick[FinalTickRegular % 200] == FinalTickRegular)
 	{
-		SubTickOldPredPos = m_aClients[m_Snap.m_LocalClientId].m_aPredPos[FinalTickSelf % 200];
-		SubTickHasOldPred = true;
+		JustOldPredPos = m_aClients[m_Snap.m_LocalClientId].m_aPredPos[FinalTickRegular % 200];
+		JustHasOldPred = true;
+		if(m_aJustPredVelTick[FinalTickRegular % 200] == FinalTickRegular)
+		{
+			JustOldPredVel = m_aJustPredVel[FinalTickRegular % 200];
+			JustHasOldVel = true;
+		}
 	}
-	// bestclient
 
 	int LocalTee = g_Config.m_ClDummy ^ m_IsDummySwapping;
 	int DummyTee = LocalTee ^ 1;
@@ -3382,17 +3400,6 @@ void CGameClient::OnPredict()
 		{
 			m_PredictedChar = pLocalChar->GetCore();
 			m_aClients[m_Snap.m_LocalClientId].m_Predicted = pLocalChar->GetCore();
-			// bestclient: capture true misprediction delta (zero on normal ground/wall collisions)
-			if(SubTickHasOldPred && m_Snap.m_LocalClientId >= 0)
-			{
-				const vec2 MispredDelta = pLocalChar->Core()->m_Pos - SubTickOldPredPos;
-				const float DeltaLen = length(MispredDelta);
-				if(DeltaLen > 1.5f && DeltaLen < 120.0f)
-					m_SubTickErrorOffset -= MispredDelta;
-				else if(DeltaLen >= 120.0f)
-					m_SubTickErrorOffset = vec2(0.0f, 0.0f);
-			}
-			// bestclient
 		}
 		if(Tick == FinalTickOthers)
 		{
@@ -3405,6 +3412,32 @@ void CGameClient::OnPredict()
 			for(int i = 0; i < MAX_CLIENTS; i++)
 				if(CCharacter *pChar = m_PredictedWorld.GetCharacterById(i))
 					m_aClients[i].m_RegularPredicted = pChar->GetCore();
+
+			// JustClient: capture true server snapshot misprediction delta (pos + velocity * offset) at FinalTickRegular
+			// Eliminates hook-grab/release snaps and uses a smooth deadzone (0.5..3.0 px) with 64 px cap.
+			if(JustHasOldPred && m_Snap.m_LocalClientId >= 0)
+			{
+				vec2 MispredDelta = pLocalChar->Core()->m_Pos - JustOldPredPos;
+				if(JustHasOldVel)
+				{
+					const vec2 VelDelta = pLocalChar->Core()->m_Vel - JustOldPredVel;
+					MispredDelta += VelDelta * BcInputs::EffectiveOffsetTicks();
+				}
+				const float DeltaLen = length(MispredDelta);
+				if(DeltaLen >= 140.0f)
+				{
+					m_SubTickErrorOffset = vec2(0.0f, 0.0f);
+				}
+				else if(DeltaLen > 0.5f)
+				{
+					const float T = std::clamp((DeltaLen - 0.5f) / 2.5f, 0.0f, 1.0f);
+					const float Weight = T * T * (3.0f - 2.0f * T);
+					m_SubTickErrorOffset -= MispredDelta * Weight;
+					const float ErrLen = length(m_SubTickErrorOffset);
+					if(ErrLen > 64.0f)
+						m_SubTickErrorOffset *= (64.0f / ErrLen);
+				}
+			}
 		}
 
 		if(Tick == Client()->PredGameTick(g_Config.m_ClDummy))
@@ -3427,11 +3460,16 @@ void CGameClient::OnPredict()
 				// bestclient
 				m_aClients[i].m_aPredPos[Tick % 200] = pChar->Core()->m_Pos;
 				m_aClients[i].m_aPredTick[Tick % 200] = Tick;
+				if(i == m_Snap.m_LocalClientId)
+				{
+					m_aJustPredVel[Tick % 200] = pChar->Core()->m_Vel;
+					m_aJustPredVelTick[Tick % 200] = Tick;
+				}
 			}
 
 		// check if we want to trigger effects
 		// bestclient: instant predicted audio & effects on first fast/subtick tick (0 ms audio/visual sync)
-		if(g_Config.m_BcInstantEvents && !m_SuppressEvents && FastInputTicks > 0 && Tick == FinalTickRegular + 1)
+		if(g_Config.m_JcInstantEvents && !m_SuppressEvents && FastInputTicks > 0 && Tick == FinalTickRegular + 1)
 		{
 			if(m_aLastInstantEventTick[Dummy] != Tick)
 			{
@@ -5006,18 +5044,29 @@ void CGameClient::UpdateRenderedCharacters()
 			else if(HasFastInput && (i == m_Snap.m_LocalClientId || IsDummy)) // bestclient
 				Pos = GetFastInputPos(i);
 
-			// bestclient: SubTick true misprediction error decay (zero effect on normal ground/wall stops, collision-safe)
-			if(g_Config.m_BcInputs == BC_INPUTS_SUBTICK &&
-				g_Config.m_BcSubTickErrorDecay > 0 &&
+			// JustClient: Just input calibrated anti-teleport decay (95% settling time = slider ms, collision-safe)
+			if(g_Config.m_BcInputs == BC_INPUTS_JUST &&
+				g_Config.m_JcJustInputErrorDecay > 0 &&
 				i == m_Snap.m_LocalClientId &&
 				!m_Snap.m_SpecInfo.m_Active &&
 				Client()->State() == IClient::STATE_ONLINE)
 			{
-				const float Dt = std::clamp(Client()->RenderFrameTime(), 0.0001f, 0.05f);
-				const float DecaySec = std::max(g_Config.m_BcSubTickErrorDecay / 1000.0f, 0.005f);
-				m_SubTickErrorOffset *= std::exp(-Dt / DecaySec);
-				if(length(m_SubTickErrorOffset) < 0.05f)
-					m_SubTickErrorOffset = vec2(0.0f, 0.0f);
+				if(m_SubTickErrorOffset != vec2(0.0f, 0.0f))
+				{
+					const float Dt = std::clamp(Client()->RenderFrameTime(), 0.0001f, 0.05f);
+					const float SettleSec = std::max(g_Config.m_JcJustInputErrorDecay / 1000.0f, 0.006f);
+					const float ErrLen = length(m_SubTickErrorOffset);
+					const float SizeBoost = 1.0f + std::clamp(ErrLen / 48.0f, 0.0f, 1.0f) * 0.5f;
+					const float Tau = (SettleSec / 3.0f) / SizeBoost;
+					m_SubTickErrorOffset *= std::exp(-Dt / Tau);
+
+					const float NewLen = length(m_SubTickErrorOffset);
+					const float LinearPull = (1.2f / std::max(SettleSec, 0.02f)) * Dt;
+					if(NewLen <= LinearPull || NewLen < 0.08f)
+						m_SubTickErrorOffset = vec2(0.0f, 0.0f);
+					else
+						m_SubTickErrorOffset *= (NewLen - LinearPull) / NewLen;
+				}
 				if(m_SubTickErrorOffset != vec2(0.0f, 0.0f))
 				{
 					vec2 TargetPos = Pos + m_SubTickErrorOffset;
@@ -5034,15 +5083,15 @@ void CGameClient::UpdateRenderedCharacters()
 			}
 			// bestclient
 
-			// bestclient: collision-safe micro visual extrapolation for local tee
-			if(g_Config.m_BcVisualExtrapMs > 0 &&
+			// JustClient: collision-safe micro visual extrapolation for local tee
+			if(g_Config.m_JcVisualExtrapMs > 0 &&
 				i == m_Snap.m_LocalClientId &&
 				!m_Snap.m_SpecInfo.m_Active &&
 				Client()->State() == IClient::STATE_ONLINE &&
 				m_aClients[i].m_Predicted.m_FreezeEnd == 0 &&
 				!m_aClients[i].m_Predicted.m_LiveFrozen)
 			{
-				const float ExtrapTicks = std::clamp(g_Config.m_BcVisualExtrapMs, 0, 15) / 20.0f;
+				const float ExtrapTicks = std::clamp(g_Config.m_JcVisualExtrapMs, 0, 15) / 20.0f;
 				const vec2 Vel = m_aClients[i].m_Predicted.m_Vel;
 				if(length(Vel) > 0.1f)
 				{
@@ -5401,14 +5450,37 @@ vec2 CGameClient::GetFastInputPos(int ClientId)
 	const bool FastInputOthers = BcInputs::AnyOthers();
 	const int FastInputTicksClient = ClientId == m_Snap.m_LocalClientId ? FastInputTicks : (FastInputOthers ? BcInputs::PredictionTicksOthers(FastInputOffsetTicks) : 0);
 	const bool BestInputInterpolationEnabled = g_Config.m_BcInputs == BC_INPUTS_BEST && FastInputTicks > 0;
-	BcInputs::ApplyOffset(FastInputOffsetTicks, PredTick, PredIntraTick);
+	const bool JustExtraProj = g_Config.m_BcInputs == BC_INPUTS_JUST && FastInputOffsetTicks > 1.0f;
+	const float ApplyOffsetTicks = JustExtraProj ? 1.0f : FastInputOffsetTicks;
+	BcInputs::ApplyOffset(ApplyOffsetTicks, PredTick, PredIntraTick);
 
 	const int MaxTick = Client()->PredGameTick(g_Config.m_ClDummy) + FastInputTicksClient;
 	if(PredTick > 0 && PredTick <= MaxTick &&
 		m_aClients[ClientId].m_aPredTick[(PredTick - 1) % 200] == PredTick - 1 &&
 		m_aClients[ClientId].m_aPredTick[PredTick % 200] == PredTick)
 	{
-		Pos = BcInputs::BestInterpolate(m_aClients[ClientId].m_aPredPos[(PredTick - 1) % 200], m_aClients[ClientId].m_aPredPos[PredTick % 200], PredIntraTick, BestInputInterpolationEnabled);
+		const vec2 Pos0 = m_aClients[ClientId].m_aPredPos[(PredTick - 1) % 200];
+		const vec2 Pos1 = m_aClients[ClientId].m_aPredPos[PredTick % 200];
+		Pos = BcInputs::BestInterpolate(Pos0, Pos1, PredIntraTick, BestInputInterpolationEnabled);
+
+		// JustClient: for jc_just_input_amount > 100 (1.0..1.5 ticks), project the extra 0..0.5 tick
+		// linearly with collision check instead of running a jittery 2nd speculative hook/jump physics tick.
+		if(JustExtraProj && ClientId == m_Snap.m_LocalClientId &&
+			m_aClients[ClientId].m_Predicted.m_FreezeEnd == 0 &&
+			!m_aClients[ClientId].m_Predicted.m_LiveFrozen)
+		{
+			const float ExtraTicks = FastInputOffsetTicks - 1.0f;
+			const vec2 StepVel = Pos1 - Pos0;
+			if(length(StepVel) > 0.1f)
+			{
+				vec2 TargetPos = Pos + StepVel * ExtraTicks;
+				vec2 HitPos = TargetPos;
+				vec2 BeforeHit = TargetPos;
+				if(Collision()->IntersectLine(Pos, TargetPos, &HitPos, &BeforeHit) != 0)
+					TargetPos = BeforeHit;
+				Pos = TargetPos;
+			}
+		}
 	}
 
 	return Pos;

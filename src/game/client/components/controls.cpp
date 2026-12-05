@@ -277,7 +277,7 @@ int CControls::SnapInput(int *pData)
 	// update player state
 	if(GameClient()->m_Chat.IsActive())
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_CHATTING;
-	else if(GameClient()->m_Menus.IsActive())
+	else if(GameClient()->m_Menus.IsActive() || GameClient()->m_JustClient.IsPaletteOpen())
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_IN_MENU;
 	else
 		m_aInputData[g_Config.m_ClDummy].m_PlayerFlags = PLAYERFLAG_PLAYING;
@@ -444,9 +444,7 @@ int CControls::SnapInput(int *pData)
 		Send = Send || m_aInputData[g_Config.m_ClDummy].m_WantedWeapon != m_aLastData[g_Config.m_ClDummy].m_WantedWeapon;
 		Send = Send || m_aInputData[g_Config.m_ClDummy].m_NextWeapon != m_aLastData[g_Config.m_ClDummy].m_NextWeapon;
 		Send = Send || m_aInputData[g_Config.m_ClDummy].m_PrevWeapon != m_aLastData[g_Config.m_ClDummy].m_PrevWeapon;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_TargetX != m_aLastData[g_Config.m_ClDummy].m_TargetX;
-		Send = Send || m_aInputData[g_Config.m_ClDummy].m_TargetY != m_aLastData[g_Config.m_ClDummy].m_TargetY;
-		Send = Send || time_get() > m_LastSendTime + time_freq() / 25; // send at least 25 Hz
+		Send = Send || time_get() > m_LastSendTime + time_freq() / 25; // send at least 25 Hz (100% vanilla DDNet cadence)
 		Send = Send || (GameClient()->m_Snap.m_pLocalCharacter && GameClient()->m_Snap.m_pLocalCharacter->m_Weapon == WEAPON_NINJA && (m_aInputData[g_Config.m_ClDummy].m_Direction || m_aInputData[g_Config.m_ClDummy].m_Jump || m_aInputData[g_Config.m_ClDummy].m_Hook));
 		// bestclient
 		if(GameClient()->m_FastPractice.Enabled())
@@ -721,8 +719,8 @@ bool CControls::CheckNewInput()
 		if(SetMousePos)
 		{
 			const vec2 &AimPos = HasSubTickActionPos ? m_aMousePosOnAction[Dummy] : m_aMousePos[Dummy];
-			TestInput.m_TargetX = (int)AimPos.x;
-			TestInput.m_TargetY = (int)AimPos.y;
+			TestInput.m_TargetX = round_to_int(AimPos.x);
+			TestInput.m_TargetY = round_to_int(AimPos.y);
 			if(RefreshHookAim && (TestInput.m_TargetX != m_aFastInput[Dummy].m_TargetX || TestInput.m_TargetY != m_aFastInput[Dummy].m_TargetY))
 				NewInput[Dummy] = true;
 		}
@@ -741,7 +739,7 @@ bool CControls::CheckNewInput()
 bool CControls::HasCriticalInputChange(bool &OutActionChange) const
 {
 	OutActionChange = false;
-	if(GameClient()->m_Chat.IsActive() || GameClient()->m_Menus.IsActive())
+	if(GameClient()->m_Chat.IsActive() || GameClient()->m_Menus.IsActive() || GameClient()->m_JustClient.IsPaletteOpen())
 		return false;
 
 	const int Dummy = g_Config.m_ClDummy;

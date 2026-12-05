@@ -3080,6 +3080,8 @@ if(CLIENT)
     components/bestclient/quick_binds.h
     components/bestclient/rollback_demo.cpp
     components/bestclient/rollback_demo.h
+    components/justclient/justclient.cpp
+    components/justclient/justclient.h
     components/bestclient/hidden_menu.cpp
     components/bestclient/hidden_menu.h
     components/bestclient/info_randomizer.cpp

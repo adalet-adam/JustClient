@@ -3194,13 +3194,13 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	const int InputsMode = g_Config.m_BcInputs;
 	const bool InputsEnabled = InputsMode != BC_INPUTS_OFF;
 	const bool InputsBestMode = InputsMode == BC_INPUTS_BEST;
-	const bool InputsSubTickMode = InputsMode == BC_INPUTS_SUBTICK;
-	const float InputsModeFieldsHeight = (InputsBestMode ? 6.0f : (InputsSubTickMode ? 3.0f : 2.0f)) * (MarginSmall + LineSize);
+	const bool InputsJustMode = InputsMode == BC_INPUTS_JUST;
+	const float InputsModeFieldsHeight = (InputsBestMode ? 6.0f : (InputsJustMode ? 3.0f : 2.0f)) * (MarginSmall + LineSize);
 	const float InputsExpandedTargetHeight = (MarginSmall + LineSize) + InputsModeFieldsHeight;
 	const float InputsExpandedHeight = BC_MODULE_REVEAL(InputsEnabled, InputsExpandedTargetHeight, Client()->RenderFrameTime());
 	const float InputsHeaderHeight = LineSize + MarginSmall + LineSize;
 	const bool InputDebounceBlocked = GameClient()->m_Controls.IsInputDebounceBlocked();
-	const float InputsFooterLines = (g_Config.m_ClSubTickAiming ? 5.0f : 6.0f) + (InputDebounceBlocked ? 1.0f : 0.0f);
+	const float InputsFooterLines = (g_Config.m_ClSubTickAiming ? 3.0f : 4.0f) + (InputDebounceBlocked ? 1.0f : 0.0f);
 	const float InputsBlockHeight = InputsHeaderHeight + InputsExpandedHeight + InputsFooterLines * (MarginSmall + LineSize);
 
 	CUIRect InputsBlock;
@@ -3277,8 +3277,8 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 				g_Config.m_BcInputs = BC_INPUTS_F;
 			if(DoButton_Menu(&s_InputsCloud, BcLocalize("Cloud"), InputsMode == BC_INPUTS_CLOUD, &CloudButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_NONE))
 				g_Config.m_BcInputs = BC_INPUTS_CLOUD;
-			if(DoButton_Menu(&s_InputsSubTick, BcLocalize("SubTick"), InputsMode == BC_INPUTS_SUBTICK, &SubTickButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
-				g_Config.m_BcInputs = BC_INPUTS_SUBTICK;
+			if(DoButton_Menu(&s_InputsSubTick, BcLocalize("Just"), InputsMode == BC_INPUTS_JUST, &SubTickButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+				g_Config.m_BcInputs = BC_INPUTS_JUST;
 		}
 
 		if(InputsMode == BC_INPUTS_FAST)
@@ -3386,19 +3386,19 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcCloudInputOthers, BcLocalize("Cloud input others"), &g_Config.m_BcCloudInputOthers, &Content, LineSize);
 		}
-		else if(InputsMode == BC_INPUTS_SUBTICK)
+		else if(InputsMode == BC_INPUTS_JUST)
 		{
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
-			DoTickAmountSlider(&g_Config.m_BcSubTickAmount, &Button, BcLocalize("SubTick offset"), 0, 150);
+			DoTickAmountSlider(&g_Config.m_JcJustInputAmount, &Button, BcLocalize("Just offset"), 0, 150);
 
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
-			Ui()->DoScrollbarOption(&g_Config.m_BcSubTickErrorDecay, &g_Config.m_BcSubTickErrorDecay, &Button, BcLocalize("Anti-teleport decay"), 0, 150, &CUi::ms_LinearScrollbarScale, 0, " ms");
+			Ui()->DoScrollbarOption(&g_Config.m_JcJustInputErrorDecay, &g_Config.m_JcJustInputErrorDecay, &Button, BcLocalize("Anti-teleport decay"), 0, 150, &CUi::ms_LinearScrollbarScale, 0, " ms");
 
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
-			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcSubTickOthers, BcLocalize("SubTick others"), &g_Config.m_BcSubTickOthers, &Content, LineSize);
+			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_JcJustInputOthers, BcLocalize("Just others"), &g_Config.m_JcJustInputOthers, &Content, LineSize);
 		}
 
 		Ui()->ClipDisable();
@@ -3423,15 +3423,6 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
 	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcInputDebounce, BcLocalize("Input Debounce"), &g_Config.m_BcInputDebounce, &Content, LineSize);
-
-	InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
-	InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
-	Ui()->DoScrollbarOption(&g_Config.m_BcWorldClockBoostMs, &g_Config.m_BcWorldClockBoostMs, &Button, BcLocalize("World clock boost"), 0, 18, &CUi::ms_LinearScrollbarScale, 0, " ms");
-
-	InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
-	InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
-	BcMenuBadges::DrawNew(Graphics(), Ui(), TextRender(), &Content, MarginSmall);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_BcInstantEvents, BcLocalize("Instant audio & effects"), &g_Config.m_BcInstantEvents, &Content, LineSize);
 
 	if(InputDebounceBlocked)
 	{

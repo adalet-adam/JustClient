@@ -896,6 +896,15 @@ void CScoreboard::RenderScoreboard(CUIRect Scoreboard, int Team, int CountStart,
 				{
 					str_copy(aBuf, ClientData.m_aName);
 				}
+				if(g_Config.m_JcPlayerNotesScoreboard)
+				{
+					if(const char *pNote = GameClient()->m_JustClient.GetPlayerNote(ClientData.m_aName))
+					{
+						str_append(aBuf, " [");
+						str_append(aBuf, pNote);
+						str_append(aBuf, "]");
+					}
+				}
 				ColorRGBA NameColor = TextColor;
 				if(ClientData.m_AuthLevel)
 				{

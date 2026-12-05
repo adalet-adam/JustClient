@@ -839,6 +839,7 @@ public:
 		SETTINGS_PROFILES, // TClient
 		SETTINGS_CONFIGS, // TClient
 		SETTINGS_CREDITS,
+		SETTINGS_JUSTCLIENT, // JustClient
 		SETTINGS_HIDDEN, // bestclient
 		SETTINGS_LENGTH,
 	};
@@ -1017,6 +1018,7 @@ private:
 
 	// found in components/bestclient/menus_bestclient.cpp // bestclient
 	void RenderSettingsBestClient(CUIRect MainView);
+	void RenderSettingsJustClient(CUIRect MainView); // JustClient
 	void RenderSettingsBestClientVisuals(CUIRect MainView);
 	void RenderSettingsBestClientGameplay(CUIRect MainView);
 	void RenderSettingsBestClientOthers(CUIRect MainView);
@@ -1161,6 +1163,11 @@ public:
 	int GetBestClientSettingsTab() const;
 	void SetTClientSettingsTab(int Tab);
 	int GetTClientSettingsTab() const;
+	void SetJustClientSettingsTab(int Tab) { m_JustClientSettingsTab = std::clamp(Tab, 0, 3); } // JustClient
+	int GetJustClientSettingsTab() const { return m_JustClientSettingsTab; } // JustClient
+private:
+	int m_JustClientSettingsTab = 0; // JustClient
+public:
 	void RenderSettingsNavNewStyle(CUIRect &TabBar);
 	void RenderSettingsPage(CUIRect MainView);
 	void RenderSettingsPageAt(CUIRect MainView, int SettingsPage, int TClientTab, int BestClientTab);

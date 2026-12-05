@@ -2721,6 +2721,7 @@ void CMenus::OnRender()
 		if(IsActive())
 		{
 			Ui()->RenderBackButton();
+			GameClient()->m_JustClient.RenderMenuOverlays();
 		}
 	}
 	// bestclient

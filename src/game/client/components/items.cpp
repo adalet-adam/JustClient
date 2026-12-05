@@ -60,7 +60,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	float Ct;
 	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
 	{
-		const float FastProjOffset = (g_Config.m_BcFastVisualHook && pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
+		const float FastProjOffset = (g_Config.m_JcFastVisualHook && pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
 		Ct = ((float)(PredictionTick - 1 - pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastProjOffset) / (float)Client()->GameTickSpeed();
 	}
 	else
@@ -341,7 +341,7 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted)
 	else if(IsPredicted)
 	{
 		int PredictionTick = Client()->GetPredictionTick();
-		const float FastLaserOffset = (g_Config.m_BcFastVisualHook && pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
+		const float FastLaserOffset = (g_Config.m_JcFastVisualHook && pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
 		Ticks = (float)(PredictionTick - pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastLaserOffset;
 		TicksHead += Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastLaserOffset;
 	}
@@ -524,7 +524,7 @@ void CItems::OnRender()
 	if(UsePredicted)
 	{
 		// bestclient: use latest predicted world for local player's newly spawned projectiles/lasers (removes 20ms spawn delay)
-		CGameWorld &ProjWorld = GameClient()->m_FastPractice.Active() ? GameClient()->m_FastPractice.PracticePrevWorld() : (g_Config.m_BcFastVisualHook ? GameClient()->m_PredictedWorld : GameClient()->m_PrevPredictedWorld);
+		CGameWorld &ProjWorld = GameClient()->m_FastPractice.Active() ? GameClient()->m_FastPractice.PracticePrevWorld() : (g_Config.m_JcFastVisualHook ? GameClient()->m_PredictedWorld : GameClient()->m_PrevPredictedWorld);
 		// bestclient
 		for(auto *pProj = (CProjectile *)ProjWorld.FindFirst(CGameWorld::ENTTYPE_PROJECTILE); pProj; pProj = (CProjectile *)pProj->NextEntity())
 		{

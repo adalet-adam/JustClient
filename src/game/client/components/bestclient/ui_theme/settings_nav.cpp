@@ -60,6 +60,12 @@ static const int s_aBestclientLeaves[] = {
 	SETTINGS_NAV_LEAF_BC_CONFIGS,
 	SETTINGS_NAV_LEAF_BC_INFO,
 };
+static const int s_aJustclientLeaves[] = {
+	SETTINGS_NAV_LEAF_JC_PERFORMANCE,
+	SETTINGS_NAV_LEAF_JC_LATENCY,
+	SETTINGS_NAV_LEAF_JC_QOL,
+	SETTINGS_NAV_LEAF_JC_CLIPS,
+};
 static const int s_aHiddenLeaves[] = {
 	SETTINGS_NAV_LEAF_HD_RANDOM_INFO,
 	SETTINGS_NAV_LEAF_HD_FAKE_PING,
@@ -68,15 +74,16 @@ static const int s_aHiddenLeaves[] = {
 
 static int LeafVisualRank(int Leaf)
 {
-	const int *apLists[] = {s_aDdnetLeaves, s_aTclientLeaves, s_aBestclientLeaves, s_aHiddenLeaves};
+	const int *apLists[] = {s_aDdnetLeaves, s_aTclientLeaves, s_aBestclientLeaves, s_aJustclientLeaves, s_aHiddenLeaves};
 	const int aCounts[] = {
 		(int)(sizeof(s_aDdnetLeaves) / sizeof(s_aDdnetLeaves[0])),
 		(int)(sizeof(s_aTclientLeaves) / sizeof(s_aTclientLeaves[0])),
 		(int)(sizeof(s_aBestclientLeaves) / sizeof(s_aBestclientLeaves[0])),
+		(int)(sizeof(s_aJustclientLeaves) / sizeof(s_aJustclientLeaves[0])),
 		(int)(sizeof(s_aHiddenLeaves) / sizeof(s_aHiddenLeaves[0])),
 	};
 	int Rank = 0;
-	for(int List = 0; List < 4; ++List)
+	for(int List = 0; List < 5; ++List)
 	{
 		for(int i = 0; i < aCounts[List]; ++i, ++Rank)
 		{
@@ -174,6 +181,22 @@ SSettingsLeafTarget LeafTarget(int Leaf)
 		Target.m_SettingsPage = CMenus::SETTINGS_BESTCLIENT;
 		Target.m_BestClientTab = BC_TAB_INFO;
 		break;
+	case SETTINGS_NAV_LEAF_JC_PERFORMANCE:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 0;
+		break;
+	case SETTINGS_NAV_LEAF_JC_LATENCY:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 1;
+		break;
+	case SETTINGS_NAV_LEAF_JC_QOL:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 2;
+		break;
+	case SETTINGS_NAV_LEAF_JC_CLIPS:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 3;
+		break;
 	case SETTINGS_NAV_LEAF_HD_RANDOM_INFO:
 		Target.m_SettingsPage = CMenus::SETTINGS_HIDDEN;
 		Target.m_HiddenTab = CHiddenMenu::TAB_INFO_RANDOMIZER;
@@ -199,6 +222,8 @@ int GroupForLeaf(int Leaf)
 		return SETTINGS_NAV_GROUP_TCLIENT;
 	if(Leaf >= SETTINGS_NAV_LEAF_BC_VISUALS && Leaf <= SETTINGS_NAV_LEAF_BC_INFO)
 		return SETTINGS_NAV_GROUP_BESTCLIENT;
+	if(Leaf >= SETTINGS_NAV_LEAF_JC_PERFORMANCE && Leaf <= SETTINGS_NAV_LEAF_JC_CLIPS)
+		return SETTINGS_NAV_GROUP_JUSTCLIENT;
 	if(Leaf >= SETTINGS_NAV_LEAF_HD_RANDOM_INFO && Leaf <= SETTINGS_NAV_LEAF_HD_SETTINGS)
 		return SETTINGS_NAV_GROUP_HIDDEN;
 	return SETTINGS_NAV_GROUP_DDNET;
@@ -221,7 +246,7 @@ bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags)
 	return true;
 }
 
-int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int HiddenTab)
+int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int JustClientTab, int HiddenTab)
 {
 	switch(SettingsPage)
 	{
@@ -255,6 +280,14 @@ int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int Hidde
 		case BC_TAB_INFO: return SETTINGS_NAV_LEAF_BC_INFO;
 		default: return SETTINGS_NAV_LEAF_BC_VISUALS;
 		}
+	case CMenus::SETTINGS_JUSTCLIENT:
+		if(JustClientTab == 1)
+			return SETTINGS_NAV_LEAF_JC_LATENCY;
+		if(JustClientTab == 2)
+			return SETTINGS_NAV_LEAF_JC_QOL;
+		if(JustClientTab == 3)
+			return SETTINGS_NAV_LEAF_JC_CLIPS;
+		return SETTINGS_NAV_LEAF_JC_PERFORMANCE;
 	case CMenus::SETTINGS_HIDDEN:
 		switch(HiddenTab)
 		{
@@ -280,6 +313,8 @@ void ApplyLeaf(CMenus *pMenus, int Leaf)
 		pMenus->SetBestClientSettingsTab(Target.m_BestClientTab);
 		pMenus->CloseBestClientFun();
 	}
+	if(Target.m_SettingsPage == CMenus::SETTINGS_JUSTCLIENT)
+		pMenus->SetJustClientSettingsTab(Target.m_JustClientTab);
 }
 
 BCUiAnimations::STabSwitch AnimateVerticalLeafSwitch(int SelectedLeaf, float DeltaTime)
@@ -387,7 +422,7 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 	static CButtonContainer s_aLeafButtons[SETTINGS_NAV_LEAF_COUNT];
 
 	const bool HiddenUnlocked = GameClient()->m_HiddenMenu.IsUnlocked();
-	const int CurLeaf = LeafFromState(g_Config.m_UiSettingsPage, GetTClientSettingsTab(), GetBestClientSettingsTab(), GameClient()->m_HiddenMenu.ActiveTab());
+	const int CurLeaf = LeafFromState(g_Config.m_UiSettingsPage, GetTClientSettingsTab(), GetBestClientSettingsTab(), GetJustClientSettingsTab(), GameClient()->m_HiddenMenu.ActiveTab());
 	const int CurGroup = GroupForLeaf(CurLeaf);
 	if(!s_PhasesInit)
 	{
@@ -412,12 +447,14 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 	constexpr int DdnetLeafCount = (int)(sizeof(s_aDdnetLeaves) / sizeof(s_aDdnetLeaves[0]));
 	constexpr int TclientLeafCount = (int)(sizeof(s_aTclientLeaves) / sizeof(s_aTclientLeaves[0]));
 	constexpr int BestclientLeafCount = (int)(sizeof(s_aBestclientLeaves) / sizeof(s_aBestclientLeaves[0]));
+	constexpr int JustclientLeafCount = (int)(sizeof(s_aJustclientLeaves) / sizeof(s_aJustclientLeaves[0]));
 	constexpr int HiddenLeafCount = (int)(sizeof(s_aHiddenLeaves) / sizeof(s_aHiddenLeaves[0]));
 
 	const char *apGroupNames[SETTINGS_NAV_GROUP_COUNT] = {
 		Localize("DDNet"),
 		TCLocalize("TClient"),
 		Localize("BestClient"),
+		"JustClient",
 		"Extras",
 	};
 
@@ -446,6 +483,10 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 		case SETTINGS_NAV_LEAF_BC_OTHERS: return BcLocalize("Others");
 		case SETTINGS_NAV_LEAF_BC_CONFIGS: return BcLocalize("Configs");
 		case SETTINGS_NAV_LEAF_BC_INFO: return BcLocalize("Info");
+		case SETTINGS_NAV_LEAF_JC_PERFORMANCE: return "Performance";
+		case SETTINGS_NAV_LEAF_JC_LATENCY: return "Latency";
+		case SETTINGS_NAV_LEAF_JC_QOL: return "QoL & Audio";
+		case SETTINGS_NAV_LEAF_JC_CLIPS: return "Clips & Notes";
 		case SETTINGS_NAV_LEAF_HD_RANDOM_INFO: return "Randomizer";
 		case SETTINGS_NAV_LEAF_HD_FAKE_PING: return "Fake Ping";
 		case SETTINGS_NAV_LEAF_HD_SETTINGS: return "Settings";
@@ -466,6 +507,52 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 
 	int aVisibleLeaves[SETTINGS_NAV_LEAF_COUNT];
 	int VisibleCount = 0;
+
+	const float TotalNavHeight = TabBar.h;
+	auto CountGroupVisibleLeaves = [&](int GroupIdx) -> int {
+		int aTmp[SETTINGS_NAV_LEAF_COUNT];
+		int Cnt = 0;
+		if(GroupIdx == SETTINGS_NAV_GROUP_DDNET)
+			CollectVisibleLeaves(s_aDdnetLeaves, DdnetLeafCount, aTmp, Cnt);
+		else if(GroupIdx == SETTINGS_NAV_GROUP_TCLIENT)
+			CollectVisibleLeaves(s_aTclientLeaves, TclientLeafCount, aTmp, Cnt);
+		else if(GroupIdx == SETTINGS_NAV_GROUP_BESTCLIENT)
+			CollectVisibleLeaves(s_aBestclientLeaves, BestclientLeafCount, aTmp, Cnt);
+		else if(GroupIdx == SETTINGS_NAV_GROUP_JUSTCLIENT)
+			CollectVisibleLeaves(s_aJustclientLeaves, JustclientLeafCount, aTmp, Cnt);
+		else if(HiddenUnlocked)
+			CollectVisibleLeaves(s_aHiddenLeaves, HiddenLeafCount, aTmp, Cnt);
+		return Cnt;
+	};
+	auto CollapseOthersIfNoSpace = [&](int KeepGroup) {
+		for(int Pass = 0; Pass < SETTINGS_NAV_GROUP_COUNT; ++Pass)
+		{
+			float NeededH = 0.0f;
+			int LargestOther = -1;
+			float LargestOtherH = 0.0f;
+			for(int g = 0; g < SETTINGS_NAV_GROUP_COUNT; ++g)
+			{
+				if(g == SETTINGS_NAV_GROUP_HIDDEN && !HiddenUnlocked)
+					continue;
+				NeededH += (g == 0 ? 4.0f : GroupGap) + GroupH;
+				if(s_aExpandedGroup[g])
+				{
+					const float LeavesH = CountGroupVisibleLeaves(g) * (LeafH + LeafGap);
+					NeededH += LeavesH;
+					if(g != KeepGroup && LeavesH > LargestOtherH)
+					{
+						LargestOtherH = LeavesH;
+						LargestOther = g;
+					}
+				}
+			}
+			if(NeededH <= TotalNavHeight || LargestOther < 0)
+				break;
+			s_aExpandedGroup[LargestOther] = false;
+		}
+	};
+	if(HiddenUnlocked && s_aExpandedGroup[SETTINGS_NAV_GROUP_HIDDEN])
+		CollapseOthersIfNoSpace(SETTINGS_NAV_GROUP_HIDDEN);
 
 	for(int Group = 0; Group < SETTINGS_NAV_GROUP_COUNT; ++Group)
 	{
@@ -495,6 +582,7 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 					s_aExpandedGroup[SETTINGS_NAV_GROUP_TCLIENT] = false;
 				else if(Group == SETTINGS_NAV_GROUP_TCLIENT)
 					s_aExpandedGroup[SETTINGS_NAV_GROUP_DDNET] = false;
+				CollapseOthersIfNoSpace(Group);
 
 				int aFirstLeaves[SETTINGS_NAV_LEAF_COUNT];
 				int FirstCount = 0;
@@ -504,6 +592,8 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 					CollectVisibleLeaves(s_aTclientLeaves, TclientLeafCount, aFirstLeaves, FirstCount);
 				else if(Group == SETTINGS_NAV_GROUP_BESTCLIENT)
 					CollectVisibleLeaves(s_aBestclientLeaves, BestclientLeafCount, aFirstLeaves, FirstCount);
+				else if(Group == SETTINGS_NAV_GROUP_JUSTCLIENT)
+					CollectVisibleLeaves(s_aJustclientLeaves, JustclientLeafCount, aFirstLeaves, FirstCount);
 				else
 					CollectVisibleLeaves(s_aHiddenLeaves, HiddenLeafCount, aFirstLeaves, FirstCount);
 				if(FirstCount > 0 && GroupForLeaf(CurLeaf) != Group)
@@ -523,6 +613,8 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 			CollectVisibleLeaves(s_aTclientLeaves, TclientLeafCount, aVisibleLeaves, VisibleCount);
 		else if(Group == SETTINGS_NAV_GROUP_BESTCLIENT)
 			CollectVisibleLeaves(s_aBestclientLeaves, BestclientLeafCount, aVisibleLeaves, VisibleCount);
+		else if(Group == SETTINGS_NAV_GROUP_JUSTCLIENT)
+			CollectVisibleLeaves(s_aJustclientLeaves, JustclientLeafCount, aVisibleLeaves, VisibleCount);
 		else
 			CollectVisibleLeaves(s_aHiddenLeaves, HiddenLeafCount, aVisibleLeaves, VisibleCount);
 
@@ -652,6 +744,11 @@ void CMenus::RenderSettingsPage(CUIRect MainView)
 		GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_CREDITS);
 		RenderSettingsCredits(MainView);
 	}
+	else if(g_Config.m_UiSettingsPage == SETTINGS_JUSTCLIENT)
+	{
+		GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_RESERVED0);
+		RenderSettingsJustClient(MainView);
+	}
 	else if(g_Config.m_UiSettingsPage == SETTINGS_HIDDEN && GameClient()->m_HiddenMenu.IsUnlocked())
 	{
 		GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_SETTINGS_RESERVED0);
@@ -669,7 +766,7 @@ void CMenus::RenderSettingsContentNewStyle(CUIRect MainView)
 {
 	using namespace BestClientUiTheme;
 
-	const int CurLeaf = LeafFromState(g_Config.m_UiSettingsPage, GetTClientSettingsTab(), GetBestClientSettingsTab(), GameClient()->m_HiddenMenu.ActiveTab());
+	const int CurLeaf = LeafFromState(g_Config.m_UiSettingsPage, GetTClientSettingsTab(), GetBestClientSettingsTab(), GetJustClientSettingsTab(), GameClient()->m_HiddenMenu.ActiveTab());
 	const BCUiAnimations::STabSwitch Anim = AnimateVerticalLeafSwitch(CurLeaf, Client()->RenderFrameTime());
 	const SSettingsLeafTarget From = LeafTarget(Anim.m_FromIndex);
 	const SSettingsLeafTarget To = LeafTarget(Anim.m_ToIndex);
@@ -692,10 +789,14 @@ void CMenus::RenderSettingsContentNewStyle(CUIRect MainView)
 	ClipRect.y -= 20.0f;
 	ClipRect.h += 20.0f;
 	Ui()->ClipEnable(&ClipRect);
+	const int OldJustTab = GetJustClientSettingsTab();
 	const int OldHiddenTab = GameClient()->m_HiddenMenu.ActiveTab();
+	if(To.m_SettingsPage == SETTINGS_JUSTCLIENT)
+		SetJustClientSettingsTab(To.m_JustClientTab);
 	if(To.m_SettingsPage == SETTINGS_HIDDEN)
 		GameClient()->m_HiddenMenu.SetActiveTab(To.m_HiddenTab);
 	RenderSettingsPageAt(ToView, To.m_SettingsPage, To.m_TClientTab, To.m_BestClientTab);
+	SetJustClientSettingsTab(OldJustTab);
 	GameClient()->m_HiddenMenu.SetActiveTab(OldHiddenTab);
 	Ui()->ClipDisable();
 }
