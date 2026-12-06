@@ -8,6 +8,9 @@ MACRO_CONFIG_INT(JcVulkanMinSwapImages, jc_vulkan_min_swap_images, 1, 0, 1, CFGF
 MACRO_CONFIG_INT(JcVulkanLowLatencyPacing, jc_vulkan_low_latency_pacing, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Vulkan Reflex-style frame pacing (keeps GPU present queue depth at 0)")
 MACRO_CONFIG_INT(JcVulkanHdr, jc_vulkan_hdr, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Vulkan HDR10 / scRGB swapchain when supported by display (requires gfx restart or toggle)")
 MACRO_CONFIG_INT(JcVulkanHdrNits, jc_vulkan_hdr_nits, 250, 80, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Vulkan HDR paper-white brightness target in nits")
+MACRO_CONFIG_INT(JcBloom, jc_bloom, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable real-time optical bloom glow on lasers, projectiles, pickups, teleporters, and effects")
+MACRO_CONFIG_INT(JcBloomStrength, jc_bloom_strength, 70, 10, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Optical bloom glow intensity percent")
+MACRO_CONFIG_INT(JcBloomRadius, jc_bloom_radius, 100, 50, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Optical bloom halo radius percent")
 MACRO_CONFIG_INT(JcVulkanVibrance, jc_vulkan_vibrance, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Built-in color vibrance boost (0 = off, 100 = max)")
 MACRO_CONFIG_INT(JcVulkanSharpness, jc_vulkan_sharpness, 0, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Built-in Vulkan texture sharpness boost via negative LOD bias (0 = off, 100 = max)")
 
@@ -39,6 +42,7 @@ MACRO_CONFIG_INT(JcClipboardConnect, jc_clipboard_connect, 1, 0, 1, CFGFLAG_CLIE
 MACRO_CONFIG_INT(JcMentionsInbox, jc_mentions_inbox, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collect chat mentions and whispers into JustClient Inbox")
 MACRO_CONFIG_INT(JcMentionsPin, jc_mentions_pin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pin incoming mentions and whispers visibly above chat so spam cannot bury them")
 MACRO_CONFIG_INT(JcMentionsPinSec, jc_mentions_pin_sec, 15, 3, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many seconds pinned mentions and whispers stay visible above chat")
+MACRO_CONFIG_INT(JcMenuFriendLobby, jc_menu_friend_lobby, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show interactive DDNet map with online friends in the main menu (double-click a friend to join)")
 
 // Visual FX & Trajectory
 MACRO_CONFIG_INT(JcFreezeTrajectory, jc_freeze_trajectory, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show last 1.5s movement path, jump markers, and hook beam briefly after freezing")

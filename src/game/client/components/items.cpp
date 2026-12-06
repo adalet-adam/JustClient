@@ -135,6 +135,18 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 		Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
 		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aProjectileOffset[CurWeapon], Pos.x, Pos.y);
 	}
+
+	if(g_Config.m_JcBloom)
+	{
+		if(pCurrent->m_Freeze)
+			GameClient()->m_JustClient.AddBloomPoint(Pos, 34.0f, ColorRGBA(0.42f, 0.90f, 1.0f, 1.0f), 0.56f * Alpha, 0.26f * Alpha);
+		else if(CurWeapon == WEAPON_GRENADE || pCurrent->m_Explosive)
+			GameClient()->m_JustClient.AddBloomPoint(Pos, 40.0f, ColorRGBA(1.0f, 0.54f, 0.16f, 1.0f), 0.64f * Alpha, 0.30f * Alpha);
+		else if(CurWeapon == WEAPON_SHOTGUN)
+			GameClient()->m_JustClient.AddBloomPoint(Pos, 28.0f, ColorRGBA(1.0f, 0.84f, 0.38f, 1.0f), 0.50f * Alpha, 0.22f * Alpha);
+		else
+			GameClient()->m_JustClient.AddBloomPoint(Pos, 24.0f, ColorRGBA(1.0f, 0.92f, 0.62f, 1.0f), 0.44f * Alpha, 0.18f * Alpha);
+	}
 }
 
 void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCurrent, bool IsPredicted, int Flags)
@@ -224,6 +236,31 @@ void CItems::RenderPickup(const CNetObj_Pickup *pPrev, const CNetObj_Pickup *pCu
 
 	Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, QuadOffset, Pos.x, Pos.y, Scale.x, Scale.y);
 	Graphics()->QuadsSetRotation(0);
+
+	if(g_Config.m_JcBloom)
+	{
+		ColorRGBA BloomCol(0.95f, 0.92f, 0.72f, 1.0f);
+		float R = 32.0f;
+		if(pCurrent->m_Type == POWERUP_HEALTH || pCurrent->m_Type == POWERUP_FREEZE)
+			BloomCol = ColorRGBA(1.0f, 0.34f, 0.44f, 1.0f);
+		else if(pCurrent->m_Type == POWERUP_ARMOR || (pCurrent->m_Type >= POWERUP_ARMOR_SHOTGUN && pCurrent->m_Type <= POWERUP_ARMOR_LASER))
+			BloomCol = ColorRGBA(0.36f, 0.80f, 1.0f, 1.0f);
+		else if(pCurrent->m_Type == POWERUP_NINJA)
+		{
+			BloomCol = ColorRGBA(0.76f, 0.44f, 1.0f, 1.0f);
+			R = 40.0f;
+		}
+		else if(pCurrent->m_Type == POWERUP_WEAPON)
+		{
+			if(CurWeapon == WEAPON_LASER)
+				BloomCol = ColorRGBA(0.38f, 0.76f, 1.0f, 1.0f);
+			else if(CurWeapon == WEAPON_GRENADE)
+				BloomCol = ColorRGBA(1.0f, 0.56f, 0.20f, 1.0f);
+			else
+				BloomCol = ColorRGBA(1.0f, 0.84f, 0.42f, 1.0f);
+		}
+		GameClient()->m_JustClient.AddBloomPoint(Pos, R, BloomCol, 0.42f, 0.19f);
+	}
 }
 
 void CItems::RenderFlags()
@@ -366,6 +403,36 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted)
 void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type) const
 {
 	float Len = distance(Pos, From);
+	if(g_Config.m_JcBloom)
+	{
+		float BloomIa = 1.0f;
+		if(Len > 0.0f && Type != LASERTYPE_DRAGGER)
+		{
+			const float Ms = TicksBody * 1000.0f / Client()->GameTickSpeed();
+			float Delay = CTuningParams::DEFAULT.m_LaserBounceDelay;
+			if(Type == LASERTYPE_RIFLE || Type == LASERTYPE_SHOTGUN)
+			{
+				const int TuneZone = (Client()->State() == IClient::STATE_ONLINE && GameClient()->m_GameWorld.m_WorldConfig.m_UseTuneZones) ? Collision()->IsTune(Collision()->GetMapIndex(From)) : 0;
+				Delay = GameClient()->GetTuning(TuneZone)->m_LaserBounceDelay;
+			}
+			BloomIa = 1.0f - std::clamp(Ms / std::max(Delay, 1.0f), 0.0f, 1.0f);
+		}
+		if(BloomIa > 0.01f)
+		{
+			const ColorRGBA BeamCol(
+				std::clamp(OuterColor.r * 0.45f + InnerColor.r * 0.65f, 0.0f, 1.0f),
+				std::clamp(OuterColor.g * 0.45f + InnerColor.g * 0.65f, 0.0f, 1.0f),
+				std::clamp(OuterColor.b * 0.45f + InnerColor.b * 0.65f, 0.0f, 1.0f),
+				1.0f);
+			const float AlphaMul = OuterColor.a * BloomIa;
+			if(Len > 1.0f)
+			{
+				GameClient()->m_JustClient.AddBloomBeam(From, Pos, 13.0f * (0.45f + 0.55f * BloomIa), 34.0f * (0.55f + 0.45f * BloomIa), BeamCol, 0.58f * AlphaMul, 0.28f * AlphaMul);
+				GameClient()->m_JustClient.AddBloomPoint(From, 22.0f, BeamCol, 0.36f * AlphaMul, 0.16f * AlphaMul);
+			}
+			GameClient()->m_JustClient.AddBloomPoint(Pos, 32.0f, BeamCol, 0.54f * AlphaMul, 0.26f * AlphaMul);
+		}
+	}
 	// bestclient
 	if(GameClient()->m_WeaponVfx.RenderWeaponLaser(From, Pos, OuterColor, InnerColor, TicksBody, TicksHead, Type))
 		return;

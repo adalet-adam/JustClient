@@ -32,6 +32,7 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_START);
 
 	const float Rounding = 10.0f;
+	const bool FriendLobby = g_Config.m_JcMenuFriendLobby != 0;
 	const float VMargin = MainView.w / 2 - 190.0f;
 	const float ExtMenuBottomOffset = 40.0f;
 
@@ -47,67 +48,129 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 		TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	};
 
-	CUIRect ExtMenu;
-	MainView.VSplitLeft(30.0f, nullptr, &ExtMenu);
-	ExtMenu.VSplitLeft(100.0f, &ExtMenu, nullptr);
-	ExtMenu.HSplitBottom(ExtMenuBottomOffset, &ExtMenu, nullptr);
-
-	ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-	static CButtonContainer s_DiscordButton;
-	if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, BcLocalize("Discord"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
-		Client()->ViewLink("https://discord.gg/bestclient");
-
-	ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
-	ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-	static CButtonContainer s_TelegramButton;
-	if(GameClient()->m_Menus.DoButton_Menu(&s_TelegramButton, BcLocalize("Telegram"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
-		Client()->ViewLink("https://t.me/bestddnet");
-
-	ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
-	ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-	static CButtonContainer s_CheckUpdateButton;
-	if(GameClient()->m_Menus.DoButton_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
+	const float LeftColX = MainView.x + 22.0f;
+	const float LeftColW = std::clamp(MainView.w * 0.255f, 225.0f, 275.0f);
+	if(FriendLobby)
 	{
+		const CUIRect FullScreen = *Ui()->Screen();
+		const float ArenaX = LeftColX + LeftColW + 20.0f;
+		const CUIRect ArenaRect = {ArenaX, FullScreen.y, std::max(240.0f, FullScreen.w - ArenaX), FullScreen.h};
+		GameClient()->m_JustClient.RenderMenuFriendLobbyWorld(FullScreen, ArenaRect);
+	}
+
+	const auto RenderLinkButtons = [&](CUIRect Area, bool TwoColumn) {
+		if(TwoColumn)
+		{
+			CUIRect Row1, Row2, LeftBtn, RightBtn;
+			Area.HSplitTop(20.0f, &Row1, &Area);
+			Area.HSplitTop(5.0f, nullptr, &Area);
+			Area.HSplitTop(20.0f, &Row2, nullptr);
+
+			Row1.VSplitMid(&LeftBtn, &RightBtn, 5.0f);
+			static CButtonContainer s_DiscordButton;
+			if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, BcLocalize("Discord"), 0, &LeftBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
+				Client()->ViewLink("https://discord.gg/bestclient");
+
+			static CButtonContainer s_TelegramButton;
+			if(GameClient()->m_Menus.DoButton_Menu(&s_TelegramButton, BcLocalize("Telegram"), 0, &RightBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
+				Client()->ViewLink("https://t.me/bestddnet");
+
+			Row2.VSplitMid(&LeftBtn, &RightBtn, 5.0f);
+			static CButtonContainer s_CheckUpdateButton;
+			if(GameClient()->m_Menus.DoButton_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &LeftBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
+			{
 #if defined(CONF_AUTOUPDATE)
-		Updater()->CheckForUpdate();
+				Updater()->CheckForUpdate();
 #endif
-	}
+			}
 
-	// bestclient
-	ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
-	ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-	static CButtonContainer s_TryLightButton;
-	if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
-		Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
+			static CButtonContainer s_TryLightButton;
+			if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &RightBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
+				Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
+			{
+				BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
+				CornerNew.m_FontSize = 8.0f;
+				CornerNew.m_Rounding = 3.0f;
+				CUIRect NewBadge;
+				NewBadge.h = 11.0f;
+				NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
+				NewBadge.x = RightBtn.x + RightBtn.w - NewBadge.w + 2.0f;
+				NewBadge.y = RightBtn.y - 4.0f;
+				BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
+			}
+			return;
+		}
+
+		CUIRect ExtMenu = Area;
+		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
+		static CButtonContainer s_DiscordButton;
+		if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, BcLocalize("Discord"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
+			Client()->ViewLink("https://discord.gg/bestclient");
+
+		ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
+		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
+		static CButtonContainer s_TelegramButton;
+		if(GameClient()->m_Menus.DoButton_Menu(&s_TelegramButton, BcLocalize("Telegram"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
+			Client()->ViewLink("https://t.me/bestddnet");
+
+		ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
+		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
+		static CButtonContainer s_CheckUpdateButton;
+		if(GameClient()->m_Menus.DoButton_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
+		{
+#if defined(CONF_AUTOUPDATE)
+			Updater()->CheckForUpdate();
+#endif
+		}
+
+		// bestclient
+		ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
+		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
+		static CButtonContainer s_TryLightButton;
+		if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+			Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
+		{
+			BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
+			CornerNew.m_FontSize = 8.0f;
+			CornerNew.m_Rounding = 3.0f;
+			CUIRect NewBadge;
+			NewBadge.h = 11.0f;
+			NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
+			NewBadge.x = Button.x + Button.w - NewBadge.w + 2.0f;
+			NewBadge.y = Button.y - 4.0f;
+			BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
+		}
+		// bestclient
+	};
+
+	if(!FriendLobby)
 	{
-		BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
-		CornerNew.m_FontSize = 8.0f;
-		CornerNew.m_Rounding = 3.0f;
-		CUIRect NewBadge;
-		NewBadge.h = 11.0f;
-		NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
-		NewBadge.x = Button.x + Button.w - NewBadge.w + 2.0f;
-		NewBadge.y = Button.y - 4.0f;
-		BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
+		CUIRect ExtMenu;
+		MainView.VSplitLeft(30.0f, nullptr, &ExtMenu);
+		ExtMenu.VSplitLeft(100.0f, &ExtMenu, nullptr);
+		ExtMenu.HSplitBottom(ExtMenuBottomOffset, &ExtMenu, nullptr);
+		RenderLinkButtons(ExtMenu, false);
 	}
-	// bestclient
 
-	constexpr float LogoW = 360.0f;
-	constexpr float LogoH = 103.0f;
-	constexpr float LogoGap = 30.0f;
-	constexpr float ButtonH = 40.0f;
+	const float LogoW = FriendLobby ? LeftColW : 360.0f;
+	const float LogoH = FriendLobby ? (LeftColW * (103.0f / 360.0f)) : 103.0f;
+	const float LogoGap = FriendLobby ? 18.0f : 30.0f;
+	const float ButtonH = FriendLobby ? 38.0f : 40.0f;
 	constexpr float ButtonGap = 5.0f;
 	constexpr int MenuButtonCount = 5;
 	const float ButtonsH = MenuButtonCount * ButtonH + (MenuButtonCount - 1) * ButtonGap;
 	const float TotalBlockH = LogoH + LogoGap + ButtonsH;
 
 	CUIRect Menu;
-	MainView.VMargin(VMargin, &Menu);
+	if(FriendLobby)
+		Menu = {LeftColX, MainView.y, LeftColW, MainView.h};
+	else
+		MainView.VMargin(VMargin, &Menu);
 
-	const float BlockStartY = MainView.y + (MainView.h - TotalBlockH) / 2.0f - 50.0f;
+	const float BlockStartY = FriendLobby ? (MainView.y + 34.0f) : (MainView.y + (MainView.h - TotalBlockH) / 2.0f - 50.0f);
 
 	{
-		const float LogoX = MainView.x + MainView.w / 2.0f - LogoW / 2.0f;
+		const float LogoX = FriendLobby ? Menu.x : (MainView.x + MainView.w / 2.0f - LogoW / 2.0f);
 		const IGraphics::CTextureHandle &LogoTexture = GameClient()->m_Menus.BcLogoTexture();
 		Graphics()->TextureSet(LogoTexture.IsValid() && !LogoTexture.IsNullTexture() ? LogoTexture : g_pData->m_aImages[IMAGE_BANNER].m_Id);
 		Graphics()->QuadsBegin();
@@ -308,6 +371,26 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	}
 #endif
 
+	if(FriendLobby)
+	{
+		CUIRect LinksArea = {LeftColX, SettingsButton.y + SettingsButton.h + 32.0f, LeftColW, 45.0f};
+		RenderLinkButtons(LinksArea, true);
+
+		CUIRect QuitButton = {LeftColX + (LeftColW - 36.0f) * 0.5f, LinksArea.y + LinksArea.h + 12.0f, 36.0f, 36.0f};
+		static CButtonContainer s_QuitButton;
+		bool UsedEscape = false;
+		SetIconMode();
+		if(GameClient()->m_Menus.DoButton_Menu(&s_QuitButton, FontIcon::POWER_OFF, 0, &QuitButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, Rounding, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)) || (UsedEscape = Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE)) || CheckHotKey(KEY_Q))
+		{
+			ResetIconMode();
+			if(g_Config.m_BcConfirmQuit || UsedEscape || GameClient()->Editor()->HasUnsavedData() || (GameClient()->CurrentRaceTime() / 60 >= g_Config.m_ClConfirmQuitTime && g_Config.m_ClConfirmQuitTime >= 0))
+				GameClient()->m_Menus.ShowQuitPopup();
+			else
+				Client()->Quit();
+		}
+		ResetIconMode();
+	}
+	else
 	{
 		CUIRect QuitArea;
 		MainView.VMargin(VMargin, &QuitArea);
@@ -332,35 +415,59 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 
 	{
 		CUIRect CurVersion, ConsoleButton;
-		MainView.HSplitBottom(74.0f, nullptr, &CurVersion);
-		CurVersion.VSplitRight(40.0f, &CurVersion, nullptr);
-		CurVersion.HSplitTop(20.0f, &ConsoleButton, &CurVersion);
-		CurVersion.HSplitTop(5.0f, nullptr, &CurVersion);
-		ConsoleButton.VSplitRight(40.0f, nullptr, &ConsoleButton);
+		if(FriendLobby)
+		{
+			MainView.HSplitBottom(36.0f, nullptr, &CurVersion);
+			CurVersion.VSplitRight(8.0f, &CurVersion, nullptr);
+			CUIRect VersionText;
+			CurVersion.VSplitRight(30.0f, &VersionText, &ConsoleButton);
+			VersionText.VSplitRight(6.0f, &VersionText, nullptr);
+			ConsoleButton.HMargin(7.0f, &ConsoleButton);
 
-		CUIRect VersionLine1, VersionLine2, VersionLine3;
-		CurVersion.HSplitTop(16.0f, &VersionLine1, &CurVersion);
-		CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
-		CurVersion.HSplitTop(16.0f, &VersionLine2, &CurVersion);
-		CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
-		CurVersion.HSplitTop(16.0f, &VersionLine3, &CurVersion);
+			CUIRect VersionLine1, VersionLine2;
+			VersionText.HSplitTop(16.0f, &VersionLine1, &VersionLine2);
+			char aVersionBuf[96];
+			str_format(aVersionBuf, sizeof(aVersionBuf), "JustClient • DDNet %s", GAME_RELEASE_VERSION);
+			char aSubBuf[96];
+			str_format(aSubBuf, sizeof(aSubBuf), "TClient %s • BestClient %s", TCLIENT_VERSION, BESTCLIENT_VERSION);
+			Ui()->DoLabel(&VersionLine1, aVersionBuf, 11.0f, TEXTALIGN_MR);
+			Ui()->DoLabel(&VersionLine2, aSubBuf, 10.0f, TEXTALIGN_MR);
+		}
+		else
+		{
+			MainView.HSplitBottom(74.0f, nullptr, &CurVersion);
+			CurVersion.VSplitRight(40.0f, &CurVersion, nullptr);
+			CurVersion.HSplitTop(20.0f, &ConsoleButton, &CurVersion);
+			CurVersion.HSplitTop(5.0f, nullptr, &CurVersion);
+			ConsoleButton.VSplitRight(40.0f, nullptr, &ConsoleButton);
 
-		char aDDNetBuf[64];
-		char aTClientBuf[64];
-		char aBestClientBuf[64];
-		str_format(aDDNetBuf, sizeof(aDDNetBuf), "DDNet %s", GAME_RELEASE_VERSION);
-		str_format(aTClientBuf, sizeof(aTClientBuf), "TClient %s", TCLIENT_VERSION);
-		str_format(aBestClientBuf, sizeof(aBestClientBuf), "BestClient %s", BESTCLIENT_VERSION);
-		Ui()->DoLabel(&VersionLine1, aDDNetBuf, 14.0f, TEXTALIGN_MR);
-		Ui()->DoLabel(&VersionLine2, aTClientBuf, 14.0f, TEXTALIGN_MR);
-		Ui()->DoLabel(&VersionLine3, aBestClientBuf, 14.0f, TEXTALIGN_MR);
+			CUIRect VersionLine1, VersionLine2, VersionLine3;
+			CurVersion.HSplitTop(16.0f, &VersionLine1, &CurVersion);
+			CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
+			CurVersion.HSplitTop(16.0f, &VersionLine2, &CurVersion);
+			CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
+			CurVersion.HSplitTop(16.0f, &VersionLine3, &CurVersion);
+
+			char aDDNetBuf[64];
+			char aTClientBuf[64];
+			char aBestClientBuf[64];
+			str_format(aDDNetBuf, sizeof(aDDNetBuf), "DDNet %s", GAME_RELEASE_VERSION);
+			str_format(aTClientBuf, sizeof(aTClientBuf), "TClient %s", TCLIENT_VERSION);
+			str_format(aBestClientBuf, sizeof(aBestClientBuf), "BestClient %s", BESTCLIENT_VERSION);
+			Ui()->DoLabel(&VersionLine1, aDDNetBuf, 14.0f, TEXTALIGN_MR);
+			Ui()->DoLabel(&VersionLine2, aTClientBuf, 14.0f, TEXTALIGN_MR);
+			Ui()->DoLabel(&VersionLine3, aBestClientBuf, 14.0f, TEXTALIGN_MR);
+		}
 
 		static CButtonContainer s_ConsoleButton;
 		SetIconMode();
-		if(GameClient()->m_Menus.DoButton_Menu(&s_ConsoleButton, FontIcon::TERMINAL, 0, &ConsoleButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.1f)))
+		if(GameClient()->m_Menus.DoButton_Menu(&s_ConsoleButton, FontIcon::TERMINAL, 0, &ConsoleButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, FriendLobby ? 0.30f : 0.1f)))
 			GameClient()->m_GameConsole.Toggle(CGameConsole::CONSOLETYPE_LOCAL);
 		ResetIconMode();
 	}
+
+	if(FriendLobby)
+		GameClient()->m_JustClient.RenderMenuFriendLobbyOverlay(MainView);
 
 	if(NewPage != -1)
 	{

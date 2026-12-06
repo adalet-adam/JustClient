@@ -5,10 +5,13 @@
 #include <engine/console.h>
 #include <engine/graphics.h>
 #include <engine/input.h>
+#include <engine/map.h>
 #include <engine/shared/protocol.h>
 #include <game/client/component.h>
 #include <game/client/components/binds.h>
 #include <game/client/lineinput.h>
+#include <game/client/ui_rect.h>
+#include <generated/protocol7.h>
 
 #include <atomic>
 #include <cstdint>
@@ -151,6 +154,8 @@ public:
 	const SSpeedPullRenderState &ActiveSpeedPull() const { return m_ActiveSpeedPull; }
 	void OnExplosionFx(vec2 Pos, float Alpha);
 	void OnHammerHitFx(vec2 Pos, float Alpha);
+	void AddBloomPoint(vec2 Pos, float Radius, ColorRGBA Color, float CoreAlpha, float HaloAlpha);
+	void AddBloomBeam(vec2 From, vec2 To, float CoreHalfW, float HaloHalfW, ColorRGBA Color, float CoreAlpha, float HaloAlpha);
 	void AddCameraShake(float Strength, vec2 WorldPos, float MaxDist = 900.0f);
 	void ApplyCameraShake(vec2 &Center);
 
@@ -177,6 +182,10 @@ public:
 	int UnreadInboxCount() const { return m_UnreadInbox; }
 	void MarkInboxRead() { m_UnreadInbox = 0; }
 	void ClearInbox();
+
+	// Interactive Main Menu Friend Lobby Map
+	void RenderMenuFriendLobbyWorld(const CUIRect &FullScreen, const CUIRect &ArenaRect);
+	void RenderMenuFriendLobbyOverlay(const CUIRect &MainView);
 
 private:
 	struct STrajSample
@@ -235,6 +244,7 @@ private:
 	void RenderFreezeHeatmap();
 	void RenderFreezeTrajectory();
 	void RenderWorldFx();
+	void RenderBloomPass();
 	void RenderHdrPass();
 	void RenderLagDetector();
 	void RenderAutoJoinBanner();
@@ -269,9 +279,11 @@ private:
 	bool IsCurrentServerKoG() const;
 	void UpdateKogAutoLogin();
 
-	// Procedural FX textures
+	// Procedural FX & crisp UI icon textures
 	IGraphics::CTextureHandle m_GlowTex;
 	IGraphics::CTextureHandle m_RingTex;
+	IGraphics::CTextureHandle m_MenuDotTex;
+	IGraphics::CTextureHandle m_MenuRefreshTex;
 
 	// Lag detector state
 	int64_t m_LastSnapTime = 0;
@@ -302,6 +314,26 @@ private:
 	// Shockwave / Vortex / Surface FX (#13, #14, #18)
 	std::vector<SShockwave> m_vShockwaves;
 	std::vector<SSpark> m_vSparks;
+	struct SBloomPoint
+	{
+		vec2 m_Pos;
+		float m_Radius;
+		ColorRGBA m_Color;
+		float m_CoreAlpha;
+		float m_HaloAlpha;
+	};
+	struct SBloomBeam
+	{
+		vec2 m_From;
+		vec2 m_To;
+		float m_CoreHalfW;
+		float m_HaloHalfW;
+		ColorRGBA m_Color;
+		float m_CoreAlpha;
+		float m_HaloAlpha;
+	};
+	std::vector<SBloomPoint> m_vBloomPoints;
+	std::vector<SBloomBeam> m_vBloomBeams;
 	bool m_FxHasPrevLocal = false;
 	vec2 m_FxPrevLocalPos = vec2(0.0f, 0.0f);
 	vec2 m_FxPrevLocalVel = vec2(0.0f, 0.0f);
@@ -378,6 +410,65 @@ private:
 	// KoG Auto-Login
 	bool m_KogAutoLoginDone = false;
 	int64_t m_KogOnlineSince = 0;
+
+	// Interactive Main Menu Friend Lobby Map
+	struct SMenuLobbyPlatform
+	{
+		float m_MinX = 0.0f;
+		float m_MaxX = 0.0f;
+		float m_Y = 0.0f;
+		int m_NumTiles = 0;
+		bool m_IsGround = false;
+	};
+	struct SMenuLobbyTee
+	{
+		std::string m_Key;
+		char m_aName[MAX_NAME_LENGTH] = {};
+		char m_aClan[MAX_CLAN_LENGTH] = {};
+		char m_aSkin[MAX_SKIN_LENGTH] = {};
+		bool m_CustomSkinColors = false;
+		int m_ColorBody = 0;
+		int m_ColorFeet = 0;
+		char m_aaSkin7[protocol7::NUM_SKINPARTS][protocol7::MAX_SKIN_LENGTH] = {};
+		bool m_aUseCustomSkinColor7[protocol7::NUM_SKINPARTS] = {};
+		int m_aCustomSkinColor7[protocol7::NUM_SKINPARTS] = {};
+		bool m_Afk = false;
+		bool m_IsSelf = false;
+		char m_aServerAddress[128] = {};
+		char m_aServerName[64] = {};
+		char m_aMapName[MAX_MAP_LENGTH] = {};
+		int m_NumPlayers = 0;
+		int m_MaxPlayers = 0;
+		int m_Latency = 0;
+		int m_PlatformIdx = 0;
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_Vel = vec2(0.0f, 0.0f);
+		vec2 m_LookDir = vec2(1.0f, 0.0f);
+		bool m_Grounded = true;
+		float m_WalkTime = 0.0f;
+		float m_StateTimer = 0.0f;
+		float m_JumpTimer = 0.0f;
+		float m_MoveDir = 0.0f;
+		float m_WalkSpeed = 52.0f;
+		float m_HoverAmount = 0.0f;
+		uint32_t m_Seed = 1;
+	};
+	IGraphics::CTextureHandle m_MenuGrassMainTex;
+	IGraphics::CTextureHandle m_MenuGrassDoodadsTex;
+	bool m_MenuLobbyTexturesTried = false;
+	std::vector<SMenuLobbyTee> m_vMenuLobbyTees;
+	int m_MenuLobbyOnlineCount = 0;
+	int m_MenuLobbyHoveredIdx = -1;
+	int64_t m_MenuLobbyLastSync = 0;
+	int64_t m_MenuLobbyLastAutoRefresh = 0;
+	bool m_MenuLobbyDidInitRefresh = false;
+	int m_MenuLobbyLastNumServers = -1;
+	std::string m_MenuLobbyLastClickKey;
+	int64_t m_MenuLobbyLastClickTime = 0;
+	CUIRect m_MenuLobbyBadgeRect = {0.0f, 0.0f, 0.0f, 0.0f};
+	float m_MenuLobbyRefreshSpin = 0.0f;
+	float m_MenuLobbyRefreshSpinTarget = 0.0f;
+	bool m_MenuLobbyWasRefreshing = false;
 };
 
 #endif

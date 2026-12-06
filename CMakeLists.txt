@@ -3082,6 +3082,26 @@ if(CLIENT)
     components/bestclient/rollback_demo.h
     components/justclient/justclient.cpp
     components/justclient/justclient.h
+    components/justclient/visuals/fx_textures.cpp
+    components/justclient/visuals/bloom.cpp
+    components/justclient/visuals/speed_stretch.cpp
+    components/justclient/visuals/world_fx.cpp
+    components/justclient/visuals/freeze_trajectory.cpp
+    components/justclient/visuals/freeze_heatmap.cpp
+    components/justclient/gameplay/session_telemetry.cpp
+    components/justclient/gameplay/kog_autologin.cpp
+    components/justclient/gameplay/clips.cpp
+    components/justclient/gameplay/auto_join.cpp
+    components/justclient/servers/server_history.cpp
+    components/justclient/servers/favorite_folders.cpp
+    components/justclient/servers/clipboard_connect.cpp
+    components/justclient/servers/crash_restore.cpp
+    components/justclient/ui/menu_friend_lobby.cpp
+    components/justclient/ui/command_palette.cpp
+    components/justclient/ui/player_notes.cpp
+    components/justclient/ui/mentions_inbox.cpp
+    components/justclient/ui/toast.cpp
+    components/justclient/ui/settings_justclient.cpp
     components/bestclient/hidden_menu.cpp
     components/bestclient/hidden_menu.h
     components/bestclient/info_randomizer.cpp
