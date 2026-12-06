@@ -576,9 +576,120 @@ void CRenderTools::RenderTee6(const CAnimState *pAnim, const CTeeRenderInfo *pIn
 				Graphics()->QuadsSetRotation(BodyRot); // bestclient
 
 				// draw body
-				Graphics()->SetColor(pInfo->m_ColorBody.r, pInfo->m_ColorBody.g, pInfo->m_ColorBody.b, Alpha);
-				Graphics()->TextureSet(OutLine == 1 ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body);
-				Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, OutLine, BodyPos.x, BodyPos.y, RenderBodyScale * BodyScale.x, RenderBodyScale * BodyScale.y);
+				const auto &SpeedPull = GameClient()->m_JustClient.ActiveSpeedPull();
+				if(SpeedPull.m_Active && BodyScale.x > 0.01f && BodyScale.y > 0.01f)
+				{
+					// JustClient (#11): Velocity-aligned high-res unified tee body mesh.
+					// Front half stays 100% rigid & crisp; back half stretches seamlessly from the exact midline into a smooth transparent tapered tail.
+					const float BodyQuadW = 64.0f * RenderBodyScale * BodyScale.x;
+					const float BodyQuadH = 64.0f * RenderBodyScale * BodyScale.y;
+					const float MaxQuad = std::max(BodyQuadW, BodyQuadH);
+					const float HalfSpan = 0.70f * MaxQuad;
+					const float BodyRadius = 0.33f * MaxQuad;
+					const vec2 Forward = SpeedPull.m_Forward;
+					const vec2 Perp(-Forward.y, Forward.x);
+					const float CosR = std::cos(BodyRot);
+					const float SinR = std::sin(BodyRot);
+					const float Intensity = SpeedPull.m_Intensity;
+					const float StretchPx = SpeedPull.m_StretchPx * (MaxQuad / 64.0f);
+
+					constexpr int BACK_COLS = 16;
+					constexpr int FRONT_COLS = 8;
+					constexpr int TOTAL_COLS = BACK_COLS + FRONT_COLS;
+					constexpr int ROWS = 20;
+
+					struct SMeshVert
+					{
+						vec2 m_Pos;
+						vec2 m_Uv;
+						ColorRGBA m_Col;
+					};
+					SMeshVert aGrid[TOTAL_COLS + 1][ROWS + 1];
+
+					for(int ix = 0; ix <= TOTAL_COLS; ++ix)
+					{
+						float Along;
+						if(ix <= BACK_COLS)
+							Along = -HalfSpan * (1.0f - (float)ix / (float)BACK_COLS);
+						else
+							Along = HalfSpan * ((float)(ix - BACK_COLS) / (float)FRONT_COLS);
+
+						float NewAlong = Along;
+						float Taper = 1.0f;
+						float VertAlpha = Alpha;
+						if(Along < 0.0f)
+						{
+							const float BackFrac = std::clamp(-Along / BodyRadius, 0.0f, 1.45f);
+							const float T = std::clamp(BackFrac, 0.0f, 1.0f);
+							NewAlong = Along - StretchPx * (0.28f * BackFrac + 0.72f * BackFrac * BackFrac);
+							Taper = 1.0f - (0.76f * Intensity) * std::pow(T, 1.15f);
+							if(OutLine == 1)
+								VertAlpha = Alpha * (1.0f - std::clamp(1.22f * Intensity * std::pow(T, 0.85f), 0.0f, 1.0f));
+							else
+								VertAlpha = Alpha * (1.0f - 0.94f * Intensity * std::pow(T, 1.25f));
+						}
+
+						for(int iy = 0; iy <= ROWS; ++iy)
+						{
+							const float Side = HalfSpan * ((2.0f * (float)iy / (float)ROWS) - 1.0f);
+							const vec2 Undeformed = Forward * Along + Perp * Side;
+							const float Sx = Undeformed.x * CosR + Undeformed.y * SinR;
+							const float Sy = -Undeformed.x * SinR + Undeformed.y * CosR;
+
+							SMeshVert &V = aGrid[ix][iy];
+							V.m_Uv = vec2(0.5f + Sx / BodyQuadW, 0.5f + Sy / BodyQuadH);
+							V.m_Pos = BodyPos + Forward * NewAlong + Perp * (Side * Taper);
+							V.m_Col = ColorRGBA(pInfo->m_ColorBody.r, pInfo->m_ColorBody.g, pInfo->m_ColorBody.b, VertAlpha);
+						}
+					}
+
+					Graphics()->WrapClamp();
+					Graphics()->QuadsSetRotation(0.0f);
+					Graphics()->TextureSet(OutLine == 1 ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body);
+					Graphics()->QuadsBegin();
+					for(int ix = 0; ix < TOTAL_COLS; ++ix)
+					{
+						for(int iy = 0; iy < ROWS; ++iy)
+						{
+							const SMeshVert &TL = aGrid[ix][iy];
+							const SMeshVert &TR = aGrid[ix + 1][iy];
+							const SMeshVert &BL = aGrid[ix][iy + 1];
+							const SMeshVert &BR = aGrid[ix + 1][iy + 1];
+
+							// Skip quads fully outside the [0..1] skin texture bounds
+							const float MinU = std::min({TL.m_Uv.x, TR.m_Uv.x, BL.m_Uv.x, BR.m_Uv.x});
+							const float MaxU = std::max({TL.m_Uv.x, TR.m_Uv.x, BL.m_Uv.x, BR.m_Uv.x});
+							const float MinV = std::min({TL.m_Uv.y, TR.m_Uv.y, BL.m_Uv.y, BR.m_Uv.y});
+							const float MaxV = std::max({TL.m_Uv.y, TR.m_Uv.y, BL.m_Uv.y, BR.m_Uv.y});
+							if(MaxU <= 0.0f || MinU >= 1.0f || MaxV <= 0.0f || MinV >= 1.0f)
+								continue;
+
+							Graphics()->QuadsSetSubsetFree(
+								TL.m_Uv.x, TL.m_Uv.y,
+								TR.m_Uv.x, TR.m_Uv.y,
+								BL.m_Uv.x, BL.m_Uv.y,
+								BR.m_Uv.x, BR.m_Uv.y);
+							// SetColor4 maps: [0]=arg0(TL), [1]=arg1(TR), [2]=arg3(BL), [3]=arg2(BR)
+							Graphics()->SetColor4(TL.m_Col, TR.m_Col, BR.m_Col, BL.m_Col);
+							IGraphics::CFreeformItem Quad(
+								TL.m_Pos.x, TL.m_Pos.y,
+								TR.m_Pos.x, TR.m_Pos.y,
+								BL.m_Pos.x, BL.m_Pos.y,
+								BR.m_Pos.x, BR.m_Pos.y);
+							Graphics()->QuadsDrawFreeform(&Quad, 1);
+						}
+					}
+					Graphics()->QuadsEnd();
+					Graphics()->WrapNormal();
+					Graphics()->QuadsSetRotation(BodyRot);
+					Graphics()->SetColor(pInfo->m_ColorBody.r, pInfo->m_ColorBody.g, pInfo->m_ColorBody.b, Alpha);
+				}
+				else
+				{
+					Graphics()->SetColor(pInfo->m_ColorBody.r, pInfo->m_ColorBody.g, pInfo->m_ColorBody.b, Alpha);
+					Graphics()->TextureSet(OutLine == 1 ? pSkinTextures->m_BodyOutline : pSkinTextures->m_Body);
+					Graphics()->RenderQuadContainerAsSprite(m_TeeQuadContainerIndex, OutLine, BodyPos.x, BodyPos.y, RenderBodyScale * BodyScale.x, RenderBodyScale * BodyScale.y);
+				}
 
 				// draw eyes
 				if(Pass == 1)

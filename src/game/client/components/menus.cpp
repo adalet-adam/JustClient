@@ -678,29 +678,31 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		const float BrowserButtonWidth = 75.0f;
 		const float BrowserTabRounding = 10.0f;
 		const float BrowserTabHoverRounding = 5.0f;
+		const bool RecentOpen = GameClient()->m_JustClient.IsRecentServersTabOpen() && (ActivePage >= PAGE_INTERNET && ActivePage <= PAGE_FAVORITE_COMMUNITY_5);
 		Box.VSplitLeft(10.0f, nullptr, &Box);
 		Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 		static CButtonContainer s_InternetButton;
-		if(DoButton_MenuTab(&s_InternetButton, FontIcon::EARTH_AMERICAS, ActivePage == PAGE_INTERNET, &Button, IGraphics::CORNER_TL, &m_aAnimatorsBigPage[BIG_TAB_INTERNET], nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
+		if(DoButton_MenuTab(&s_InternetButton, FontIcon::EARTH_AMERICAS, !RecentOpen && ActivePage == PAGE_INTERNET, &Button, IGraphics::CORNER_TL, &m_aAnimatorsBigPage[BIG_TAB_INTERNET], nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
 		{
+			GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 			NewPage = PAGE_INTERNET;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&s_InternetButton, &Button, Localize("Internet"));
 
 		Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 		static CButtonContainer s_LanButton;
-		if(DoButton_MenuTab(&s_LanButton, FontIcon::NETWORK_WIRED, ActivePage == PAGE_LAN, &Button, IGraphics::CORNER_NONE, &m_aAnimatorsBigPage[BIG_TAB_LAN], nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
+		if(DoButton_MenuTab(&s_LanButton, FontIcon::NETWORK_WIRED, !RecentOpen && ActivePage == PAGE_LAN, &Button, IGraphics::CORNER_NONE, &m_aAnimatorsBigPage[BIG_TAB_LAN], nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
 		{
+			GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 			NewPage = PAGE_LAN;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&s_LanButton, &Button, Localize("LAN"));
 
 		Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 		static CButtonContainer s_FavoritesButton;
-		const bool HasFavoriteCommunityTab = !ServerBrowser()->FavoriteCommunities().empty() && Box.w >= BrowserButtonWidth;
-		const int FavoritesCorners = HasFavoriteCommunityTab ? IGraphics::CORNER_NONE : IGraphics::CORNER_TR;
-		if(DoButton_MenuTab(&s_FavoritesButton, FontIcon::STAR, ActivePage == PAGE_FAVORITES, &Button, FavoritesCorners, &m_aAnimatorsBigPage[BIG_TAB_FAVORITES], nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
+		if(DoButton_MenuTab(&s_FavoritesButton, FontIcon::STAR, !RecentOpen && ActivePage == PAGE_FAVORITES, &Button, IGraphics::CORNER_NONE, &m_aAnimatorsBigPage[BIG_TAB_FAVORITES], nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
 		{
+			GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 			NewPage = PAGE_FAVORITES;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&s_FavoritesButton, &Button, Localize("Favorites"));
@@ -734,16 +736,13 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 		static_assert(std::size(s_aFavoriteCommunityButtons) == (size_t)IServerBrowser::TYPE_FAVORITE_COMMUNITY_5 - IServerBrowser::TYPE_FAVORITE_COMMUNITY_1 + 1);
 		for(const CCommunity *pCommunity : ServerBrowser()->FavoriteCommunities())
 		{
-			if(Box.w < BrowserButtonWidth)
+			if(Box.w < BrowserButtonWidth * 2.0f)
 				break;
 			Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
 			const int Page = PAGE_FAVORITE_COMMUNITY_1 + FavoriteCommunityIndex;
-			const bool IsLastVisibleCommunity = FavoriteCommunityIndex + 1 >= ServerBrowser()->FavoriteCommunities().size() ||
-							   FavoriteCommunityIndex + 1 >= std::size(s_aFavoriteCommunityButtons) ||
-							   Box.w < BrowserButtonWidth;
-			const int CommunityCorners = IsLastVisibleCommunity ? IGraphics::CORNER_TR : IGraphics::CORNER_NONE;
-			if(DoButton_MenuTab(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], FontIcon::ELLIPSIS, ActivePage == Page, &Button, CommunityCorners, &m_aAnimatorsBigPage[BIT_TAB_FAVORITE_COMMUNITY_1 + FavoriteCommunityIndex], nullptr, nullptr, nullptr, BrowserTabRounding, m_CommunityIcons.Find(pCommunity->Id()), false, IGraphics::CORNER_T, BrowserTabHoverRounding))
+			if(DoButton_MenuTab(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], FontIcon::ELLIPSIS, !RecentOpen && ActivePage == Page, &Button, IGraphics::CORNER_NONE, &m_aAnimatorsBigPage[BIT_TAB_FAVORITE_COMMUNITY_1 + FavoriteCommunityIndex], nullptr, nullptr, nullptr, BrowserTabRounding, m_CommunityIcons.Find(pCommunity->Id()), false, IGraphics::CORNER_T, BrowserTabHoverRounding))
 			{
+				GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 				NewPage = Page;
 			}
 			GameClient()->m_Tooltips.DoToolTip(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], &Button, pCommunity->Name());
@@ -751,6 +750,19 @@ void CMenus::RenderMenubar(CUIRect Box, IClient::EClientState ClientState)
 			++FavoriteCommunityIndex;
 			if(FavoriteCommunityIndex >= std::size(s_aFavoriteCommunityButtons))
 				break;
+		}
+		// JustClient (#31): permanent Recent Servers tab right in the Server Browser bar
+		if(Box.w >= BrowserButtonWidth)
+		{
+			Box.VSplitLeft(BrowserButtonWidth, &Button, &Box);
+			static CButtonContainer s_RecentServersMainBtn;
+			if(DoButton_MenuTab(&s_RecentServersMainBtn, FontIcon::ARROW_ROTATE_LEFT, RecentOpen, &Button, IGraphics::CORNER_TR, nullptr, nullptr, nullptr, nullptr, BrowserTabRounding, nullptr, false, IGraphics::CORNER_T, BrowserTabHoverRounding))
+			{
+				GameClient()->m_JustClient.SetRecentServersTabOpen(true);
+				if(ActivePage < PAGE_INTERNET || ActivePage > PAGE_FAVORITE_COMMUNITY_5)
+					NewPage = PAGE_INTERNET;
+			}
+			GameClient()->m_Tooltips.DoToolTip(&s_RecentServersMainBtn, &Button, "Recent Servers");
 		}
 		// bestclient
 

@@ -63,6 +63,9 @@ void CChat::CLine::Reset(CChat &This)
 	m_BcSavesChat = false;
 	This.GameClient()->m_ChatMedia.ResetLine(m_Media, This.Graphics());
 	// bestclient
+	// JustClient
+	m_Pinned = false;
+	m_BgWidth = 0.0f;
 }
 
 CChat::CChat()
@@ -1167,6 +1170,34 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	// Team Number:
 	// 0 = global; 1 = team; 2 = sending whisper; 3 = receiving whisper
 
+	auto RecordJustClientMentionOrWhisper = [&](CLine &Line, bool LineHighlighted) {
+		if(Client()->State() == IClient::STATE_DEMOPLAYBACK || Team == TEAM_WHISPER_SEND)
+			return;
+		const bool IsIncomingWhisper = (Team == TEAM_WHISPER_RECV);
+		bool IsMention = LineHighlighted && !IsIncomingWhisper;
+		if(!IsMention && !IsIncomingWhisper && ClientId >= 0)
+		{
+			for(int LocalId : GameClient()->m_aLocalIds)
+			{
+				if(LocalId >= 0 && LocalId < MAX_CLIENTS && LocalId != ClientId && GameClient()->m_aClients[LocalId].m_Active)
+				{
+					if(LineShouldHighlight(pLine, GameClient()->m_aClients[LocalId].m_aName))
+					{
+						IsMention = true;
+						break;
+					}
+				}
+			}
+		}
+		if(IsIncomingWhisper || IsMention)
+		{
+			if(g_Config.m_JcMentionsPin)
+				Line.m_Pinned = true;
+			const char *pAuthor = (ClientId >= 0 && ClientId < MAX_CLIENTS && GameClient()->m_aClients[ClientId].m_Active) ? GameClient()->m_aClients[ClientId].m_aName : Line.m_aName;
+			GameClient()->m_JustClient.AddInboxMessage(pAuthor, pLine, IsIncomingWhisper);
+		}
+	};
+
 	// If it's a client message, m_aText will have ": " prepended so we have to work around it.
 	if(PreviousLine.m_Initialized &&
 		PreviousLine.m_TeamNumber == Team &&
@@ -1182,6 +1213,7 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 		PreviousLine.m_aYOffset[1] = -1.0f;
 
 		FChatMsgCheckAndPrint(PreviousLine);
+		RecordJustClientMentionOrWhisper(PreviousLine, PreviousLine.m_Highlighted || Highlighted);
 		return;
 	}
 
@@ -1273,6 +1305,9 @@ void CChat::AddLine(int ClientId, int Team, const char *pLine)
 	}
 
 	FChatMsgCheckAndPrint(CurrentLine);
+
+	// JustClient: capture incoming whispers & mentions for anti-spam pinned chat overlay
+	RecordJustClientMentionOrWhisper(CurrentLine, CurrentLine.m_Highlighted || Highlighted);
 
 	// play sound
 	int64_t Now = time();
@@ -1403,14 +1438,17 @@ void CChat::OnPrepareLines(float y)
 
 	float LineY = y + m_BacklogScrollOffset;
 	bool AllowTopClip = true;
+	const int64_t PinDurationTicks = (int64_t)std::clamp(g_Config.m_JcMentionsPinSec, 3, 60) * time_freq();
+	bool NormalDone = false;
 	for(int i = 0; i < MAX_LINES; i++) // bestclient
 	{
 		CLine &Line = m_aLines[((m_CurrentLine - i) + MAX_LINES) % MAX_LINES];
 		if(!Line.m_Initialized)
 			break;
+		const bool IsActivePinned = g_Config.m_JcMentionsPin && Line.m_Pinned && (Now - Line.m_Time) >= 0 && (Now - Line.m_Time) < PinDurationTicks;
 		// bestclient
-		if(Now > Line.m_Time + 16 * time_freq() && !m_PrevShowChat && !GameClient()->m_HudEditor.IsActive())
-			break;
+		if(!NormalDone && Now > Line.m_Time + 16 * time_freq() && !m_PrevShowChat && !GameClient()->m_HudEditor.IsActive())
+			NormalDone = true;
 		if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
 		{
 			Line.m_aYOffset[0] = 0.0f;
@@ -1420,10 +1458,20 @@ void CChat::OnPrepareLines(float y)
 		// bestclient
 
 		const float LineH = Line.m_aYOffset[OffsetType] >= 0.0f ? Line.m_aYOffset[OffsetType] : FontSize + RealMsgPaddingY;
-		LineY -= LineH;
-		if(LineY < HeightLimit && !AllowTopClip)
-			break;
-		AllowTopClip = false;
+		if(!NormalDone)
+		{
+			LineY -= LineH;
+			if(LineY < HeightLimit && !AllowTopClip)
+				NormalDone = true;
+			AllowTopClip = false;
+		}
+		if(NormalDone)
+		{
+			if(!g_Config.m_JcMentionsPin)
+				break;
+			if(!IsActivePinned)
+				continue;
+		}
 
 		if(Line.m_TextContainerIndex.Valid() && Line.m_aYOffset[OffsetType] >= 0.0f && !ForceRecreate) // bestclient
 			continue;
@@ -1611,7 +1659,7 @@ void CChat::OnPrepareLines(float y)
 			AppendCursor.m_vColorSplits.clear();
 		}
 
-		if(!g_Config.m_ClChatOld && (Line.m_aText[0] != '\0' || Line.m_aName[0] != '\0'))
+		if(Line.m_aText[0] != '\0' || Line.m_aName[0] != '\0')
 		{
 			float FullWidth = RealMsgPaddingX * 1.5f;
 			if(!IsScoreBoardOpen && !g_Config.m_ClChatOld)
@@ -1622,8 +1670,12 @@ void CChat::OnPrepareLines(float y)
 			{
 				FullWidth += std::max(LineCursor.m_LongestLineWidth, AppendCursor.m_LongestLineWidth);
 			}
-			Graphics()->SetColor(1, 1, 1, 1);
-			Line.m_QuadContainerIndex = Graphics()->CreateRectQuadContainer(Begin, LineY, FullWidth, Line.m_aYOffset[OffsetType], MessageRounding(), IGraphics::CORNER_ALL);
+			Line.m_BgWidth = FullWidth;
+			if(!g_Config.m_ClChatOld)
+			{
+				Graphics()->SetColor(1, 1, 1, 1);
+				Line.m_QuadContainerIndex = Graphics()->CreateRectQuadContainer(Begin, LineY, FullWidth, Line.m_aYOffset[OffsetType], MessageRounding(), IGraphics::CORNER_ALL);
+			}
 		}
 
 		TextRender()->SetRenderFlags(CurRenderFlags);
@@ -1851,28 +1903,214 @@ void CChat::OnRender()
 	float RenderY = y + m_BacklogScrollOffset;
 	bool AllowTopClip = true;
 	// bestclient
+
+	// JustClient (#41): Sticky-top pinned mentions & whispers.
+	// Active pinned lines remain in their natural chronological spot in chat and only
+	// stick to the top of the visible chat area if newer messages/spam would push them off-screen.
+	struct SActivePin
+	{
+		int m_ArrayIndex;
+		float m_Blend;
+		int m_RemainingSec;
+		float m_LineH;
+		bool m_StickyTop;
+	};
+	std::vector<SActivePin> vActivePins;
+	if(g_Config.m_JcMentionsPin && !EditorPreview)
+	{
+		const int64_t PinDurationTicks = (int64_t)std::clamp(g_Config.m_JcMentionsPinSec, 3, 60) * time_freq();
+		for(int i = 0; i < MAX_LINES; i++)
+		{
+			const int Idx = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
+			CLine &Line = m_aLines[Idx];
+			if(!Line.m_Initialized)
+				break;
+			if(!Line.m_Pinned)
+				continue;
+			const int64_t Age = Now - Line.m_Time;
+			if(Age < 0 || Age >= PinDurationTicks)
+				continue;
+			const float RemainingF = (float)(PinDurationTicks - Age) / (float)time_freq();
+			const float PinBlend = std::clamp(RemainingF / 1.5f, 0.0f, 1.0f);
+			const float LineH = Line.m_aYOffset[OffsetType] >= 0.0f ? Line.m_aYOffset[OffsetType] : MeasureFontSize + RealMsgPaddingY;
+			vActivePins.push_back({Idx, PinBlend, std::max(1, (int)std::ceil(RemainingF)), LineH, false});
+			if(vActivePins.size() >= 4)
+				break;
+		}
+	}
+
+	auto FindActivePin = [&](int ArrayIndex) -> SActivePin * {
+		for(auto &P : vActivePins)
+		{
+			if(P.m_ArrayIndex == ArrayIndex)
+				return &P;
+		}
+		return nullptr;
+	};
+
+	auto RenderPinTimer = [&](const SActivePin &Pin, const CLine &Line, float LineRenderY, float LineW, float MinX) {
+		char aTimer[16];
+		str_format(aTimer, sizeof(aTimer), "%ds", Pin.m_RemainingSec);
+		const float TimerFontSize = MeasureFontSize * 0.78f;
+		const float TimerX = std::max(MinX, x + (Line.m_BgWidth > 1.0f ? Line.m_BgWidth : LineW) + 2.5f);
+		const float TimerY = LineRenderY + RealMsgPaddingY * 0.5f + (MeasureFontSize - TimerFontSize) * 0.45f;
+		TextRender()->TextColor(0.80f, 0.82f, 0.86f, 0.48f * Pin.m_Blend * ModuleAlpha);
+		TextRender()->TextOutlineColor(0.0f, 0.0f, 0.0f, 0.28f * Pin.m_Blend * ModuleAlpha);
+		TextRender()->Text(TimerX, TimerY, TimerFontSize, aTimer);
+		TextRender()->TextColor(TextRender()->DefaultTextColor());
+		TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
+	};
+
+	auto RenderStickyPinnedLine = [&](const SActivePin &Pin, float LineRenderY) {
+		CLine &Line = m_aLines[Pin.m_ArrayIndex];
+		const float Blend = Pin.m_Blend;
+		const float LineW = ChatWidth();
+		CChatScroll::NoteLineHover(ActionFrame, *this, Pin.m_ArrayIndex, x, LineW, LineRenderY, Pin.m_LineH, ChatInteractionActive);
+
+		if(!g_Config.m_ClChatOld)
+		{
+			Graphics()->TextureClear();
+			if(Line.m_QuadContainerIndex != -1)
+			{
+				Graphics()->SetColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClChatBackgroundColor, true)).WithMultipliedAlpha(Blend * ModuleAlpha));
+				Graphics()->RenderQuadContainerEx(Line.m_QuadContainerIndex, 0, -1, 0, ((LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset));
+			}
+		}
+
+		if(CChatScroll::ShouldHighlight(ActionFrame, *this, Pin.m_ArrayIndex))
+			CChatScroll::DrawHighlight(*this, x, LineRenderY, LineW, Pin.m_LineH, Blend * ModuleAlpha);
+
+		if(Line.m_TextContainerIndex.Valid())
+		{
+			if(!g_Config.m_ClChatOld && Line.m_pManagedTeeRenderInfo != nullptr)
+			{
+				CTeeRenderInfo &TeeRenderInfo = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
+				const int TeeSize = MessageTeeSize();
+				TeeRenderInfo.m_Size = TeeSize;
+
+				const float RowHeight = FontSize() + RealMsgPaddingY;
+				const float OffsetTeeY = TeeSize / 2.0f;
+				const float FullHeightMinusTee = RowHeight - TeeSize;
+
+				const CAnimState *pIdleState = CAnimState::GetIdle();
+				vec2 OffsetToMid;
+				CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdleState, &TeeRenderInfo, OffsetToMid);
+				vec2 TeeRenderPos(x + (RealMsgPaddingX + TeeSize) / 2.0f, LineRenderY + OffsetTeeY + FullHeightMinusTee / 2.0f + OffsetToMid.y);
+				RenderTools()->RenderTee(pIdleState, &TeeRenderInfo, EMOTE_NORMAL, vec2(1, 0.1f), TeeRenderPos, Blend * ModuleAlpha);
+			}
+
+			const ColorRGBA TextColor = TextRender()->DefaultTextColor().WithMultipliedAlpha(Blend * ModuleAlpha);
+			const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Blend * ModuleAlpha);
+			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, 0, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
+		}
+
+		RenderPinTimer(Pin, Line, LineRenderY, LineW, 0.0f);
+	};
+
+	// Determine which active pinned lines would actually overflow above the top of visible chat
+	float StickyTopH = 0.0f;
+	float EffectiveHeightLimit = HeightLimit;
+	if(!vActivePins.empty())
+	{
+		for(size_t Pass = 0; Pass <= vActivePins.size(); ++Pass)
+		{
+			StickyTopH = 0.0f;
+			for(const auto &Pin : vActivePins)
+			{
+				if(Pin.m_StickyTop)
+					StickyTopH += Pin.m_LineH;
+			}
+			EffectiveHeightLimit = StickyTopH > 0.0f ? (std::max(2.0f, HeightLimit) + StickyTopH + 2.0f) : HeightLimit;
+
+			float SimY = y + m_BacklogScrollOffset;
+			bool SimAllowTopClip = (StickyTopH <= 0.0f);
+			bool AnyNewSticky = false;
+			for(int i = 0; i < MAX_LINES; i++)
+			{
+				const int Idx = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
+				CLine &Line = m_aLines[Idx];
+				if(!Line.m_Initialized)
+					break;
+				if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
+					continue;
+				SActivePin *pPin = FindActivePin(Idx);
+				if(pPin && pPin->m_StickyTop)
+					continue;
+				if(!pPin && Now > Line.m_Time + 16 * time_freq() && !m_PrevShowChat)
+					continue;
+
+				const float LineH = Line.m_aYOffset[OffsetType] >= 0.0f ? Line.m_aYOffset[OffsetType] : MeasureFontSize + RealMsgPaddingY;
+				SimY -= LineH;
+				const bool OverflowsTop = (SimY < EffectiveHeightLimit) && !SimAllowTopClip;
+				SimAllowTopClip = false;
+				if(OverflowsTop && pPin)
+				{
+					pPin->m_StickyTop = true;
+					AnyNewSticky = true;
+				}
+			}
+			if(!AnyNewSticky)
+				break;
+		}
+	}
+
+	// Render ONLY the pinned lines that were pushed past the top edge, stacked chronologically at the top
+	if(StickyTopH > 0.0f)
+	{
+		float PinCursorY = std::max(2.0f, HeightLimit);
+		for(auto It = vActivePins.rbegin(); It != vActivePins.rend(); ++It)
+		{
+			if(!It->m_StickyTop)
+				continue;
+			RenderStickyPinnedLine(*It, PinCursorY);
+			PinCursorY += It->m_LineH;
+		}
+		EffectiveHeightLimit = PinCursorY + 2.0f;
+		AllowTopClip = false;
+	}
+
+	int RemainingInPlacePins = 0;
+	for(const auto &Pin : vActivePins)
+	{
+		if(!Pin.m_StickyTop)
+			++RemainingInPlacePins;
+	}
+
 	for(int i = 0; i < MAX_LINES; i++) // bestclient
 	{
-		CLine &Line = m_aLines[((m_CurrentLine - i) + MAX_LINES) % MAX_LINES];
+		const int ArrayIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
+		CLine &Line = m_aLines[ArrayIndex];
 		if(!Line.m_Initialized)
 			break;
-		if(Now > Line.m_Time + 16 * time_freq() && !m_PrevShowChat)
-			break;
-
 		// bestclient
 		if(Line.m_BcSavesChat && Line.m_aText[0] == '\0')
 			continue;
+		SActivePin *pPin = FindActivePin(ArrayIndex);
+		if(pPin && pPin->m_StickyTop)
+			continue;
+		if(!pPin && Now > Line.m_Time + 16 * time_freq() && !m_PrevShowChat)
+		{
+			if(RemainingInPlacePins > 0)
+				continue;
+			break;
+		}
 		const float LineH = Line.m_aYOffset[OffsetType] >= 0.0f ? Line.m_aYOffset[OffsetType] : MeasureFontSize + RealMsgPaddingY;
 		RenderY -= LineH;
 
-		if(RenderY < HeightLimit && !AllowTopClip)
+		if(RenderY < EffectiveHeightLimit && !AllowTopClip)
 			break;
 		AllowTopClip = false;
+		if(pPin)
+			--RemainingInPlacePins;
 
-		float Blend = Now > Line.m_Time + 14 * time_freq() && !m_PrevShowChat ? 1.0f - (Now - Line.m_Time - 14 * time_freq()) / (2.0f * time_freq()) : 1.0f;
+		float Blend;
+		if(pPin)
+			Blend = m_PrevShowChat ? 1.0f : pPin->m_Blend;
+		else
+			Blend = Now > Line.m_Time + 14 * time_freq() && !m_PrevShowChat ? 1.0f - (Now - Line.m_Time - 14 * time_freq()) / (2.0f * time_freq()) : 1.0f;
 		const float LineRenderY = RenderY + GameClient()->m_BcUiAnimations.ChatMessageYOffset(Line.m_Time, Now);
 		const float LineW = ChatWidth();
-		const int ArrayIndex = ((m_CurrentLine - i) + MAX_LINES) % MAX_LINES;
+		float PinTimerMinX = 0.0f;
 		CChatScroll::NoteLineHover(ActionFrame, *this, ArrayIndex, x, LineW, LineRenderY, LineH, ChatInteractionActive);
 		if(g_Config.m_BcTranslateMessageButton && ChatInteractionActive && Line.m_ClientId >= 0 && Line.m_aName[0] != '\0' && Line.m_aText[0] != '\0')
 		{
@@ -1886,6 +2124,8 @@ void CChat::OnRender()
 			{
 				const float ButtonSize = MeasureFontSize * 1.6f;
 				CUIRect ButtonRect = {x + LineW + 2.0f, LineRenderY - ButtonSize * 0.15f, ButtonSize, ButtonSize};
+				if(pPin && x + (Line.m_BgWidth > 1.0f ? Line.m_BgWidth : LineW) + 14.0f >= ButtonRect.x)
+					PinTimerMinX = ButtonRect.x + ButtonRect.w + 2.0f;
 				const vec2 MousePos = ChatMousePos();
 				const bool Hovered = MousePos.x >= ButtonRect.x && MousePos.x <= ButtonRect.x + ButtonRect.w &&
 					MousePos.y >= ButtonRect.y && MousePos.y <= ButtonRect.y + ButtonRect.h;
@@ -1951,6 +2191,9 @@ void CChat::OnRender()
 			const ColorRGBA TextOutlineColor = TextRender()->DefaultTextOutlineColor().WithMultipliedAlpha(Blend * ModuleAlpha);
 			TextRender()->RenderTextContainer(Line.m_TextContainerIndex, TextColor, TextOutlineColor, 0, (LineRenderY + RealMsgPaddingY / 2.0f) - Line.m_TextYOffset);
 		}
+
+		if(pPin)
+			RenderPinTimer(*pPin, Line, LineRenderY, LineW, PinTimerMinX);
 
 		// bestclient
 		{

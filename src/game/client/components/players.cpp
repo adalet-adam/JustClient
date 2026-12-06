@@ -1189,7 +1189,14 @@ void CPlayers::RenderPlayer(
 		RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, ShadowPosition, g_Config.m_ClUnpredictedShadowAlpha / 100.f, Local, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // bestclient
 	}
 
+	// JustClient (#11): unified tee-mesh rear stretch distortion (back half stretches smoothly behind movement)
+	if(!RenderGhost && ClientId >= 0)
+	{
+		const vec2 TeeVel(Player.m_VelX / 256.0f, Player.m_VelY / 256.0f);
+		GameClient()->m_JustClient.BeginSpeedPullRender(ClientId, Position, TeeVel, Local);
+	}
 	RenderTools()->RenderTee(&State, &RenderInfo, Player.m_Emote, Direction, Position, Alpha, Local, JellyDeform.m_BodyScale, JellyDeform.m_FeetScale, JellyDeform.m_BodyAngle, JellyDeform.m_FeetAngle); // bestclient
+	GameClient()->m_JustClient.EndSpeedPullRender();
 
 	// bestclient
 	if(ClientId >= 0 && Client()->State() == IClient::STATE_DEMOPLAYBACK && ClientId == GameClient()->m_DemoTeeEditor.SelectedClientId() &&

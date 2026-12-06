@@ -8,6 +8,7 @@
 #include <engine/shared/config.h>
 #include <engine/textrender.h>
 
+#include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/menu_background.h>
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
@@ -61,10 +62,10 @@ static const int s_aBestclientLeaves[] = {
 	SETTINGS_NAV_LEAF_BC_INFO,
 };
 static const int s_aJustclientLeaves[] = {
-	SETTINGS_NAV_LEAF_JC_PERFORMANCE,
-	SETTINGS_NAV_LEAF_JC_LATENCY,
-	SETTINGS_NAV_LEAF_JC_QOL,
-	SETTINGS_NAV_LEAF_JC_CLIPS,
+	SETTINGS_NAV_LEAF_JC_VISUALS,
+	SETTINGS_NAV_LEAF_JC_GAMEPLAY,
+	SETTINGS_NAV_LEAF_JC_OTHERS,
+	SETTINGS_NAV_LEAF_JC_CONFIG,
 };
 static const int s_aHiddenLeaves[] = {
 	SETTINGS_NAV_LEAF_HD_RANDOM_INFO,
@@ -181,19 +182,19 @@ SSettingsLeafTarget LeafTarget(int Leaf)
 		Target.m_SettingsPage = CMenus::SETTINGS_BESTCLIENT;
 		Target.m_BestClientTab = BC_TAB_INFO;
 		break;
-	case SETTINGS_NAV_LEAF_JC_PERFORMANCE:
+	case SETTINGS_NAV_LEAF_JC_VISUALS:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 0;
 		break;
-	case SETTINGS_NAV_LEAF_JC_LATENCY:
+	case SETTINGS_NAV_LEAF_JC_GAMEPLAY:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 1;
 		break;
-	case SETTINGS_NAV_LEAF_JC_QOL:
+	case SETTINGS_NAV_LEAF_JC_OTHERS:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 2;
 		break;
-	case SETTINGS_NAV_LEAF_JC_CLIPS:
+	case SETTINGS_NAV_LEAF_JC_CONFIG:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 3;
 		break;
@@ -222,7 +223,7 @@ int GroupForLeaf(int Leaf)
 		return SETTINGS_NAV_GROUP_TCLIENT;
 	if(Leaf >= SETTINGS_NAV_LEAF_BC_VISUALS && Leaf <= SETTINGS_NAV_LEAF_BC_INFO)
 		return SETTINGS_NAV_GROUP_BESTCLIENT;
-	if(Leaf >= SETTINGS_NAV_LEAF_JC_PERFORMANCE && Leaf <= SETTINGS_NAV_LEAF_JC_CLIPS)
+	if(Leaf >= SETTINGS_NAV_LEAF_JC_VISUALS && Leaf <= SETTINGS_NAV_LEAF_JC_CONFIG)
 		return SETTINGS_NAV_GROUP_JUSTCLIENT;
 	if(Leaf >= SETTINGS_NAV_LEAF_HD_RANDOM_INFO && Leaf <= SETTINGS_NAV_LEAF_HD_SETTINGS)
 		return SETTINGS_NAV_GROUP_HIDDEN;
@@ -282,12 +283,12 @@ int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int JustC
 		}
 	case CMenus::SETTINGS_JUSTCLIENT:
 		if(JustClientTab == 1)
-			return SETTINGS_NAV_LEAF_JC_LATENCY;
+			return SETTINGS_NAV_LEAF_JC_GAMEPLAY;
 		if(JustClientTab == 2)
-			return SETTINGS_NAV_LEAF_JC_QOL;
+			return SETTINGS_NAV_LEAF_JC_OTHERS;
 		if(JustClientTab == 3)
-			return SETTINGS_NAV_LEAF_JC_CLIPS;
-		return SETTINGS_NAV_LEAF_JC_PERFORMANCE;
+			return SETTINGS_NAV_LEAF_JC_CONFIG;
+		return SETTINGS_NAV_LEAF_JC_VISUALS;
 	case CMenus::SETTINGS_HIDDEN:
 		switch(HiddenTab)
 		{
@@ -483,10 +484,10 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 		case SETTINGS_NAV_LEAF_BC_OTHERS: return BcLocalize("Others");
 		case SETTINGS_NAV_LEAF_BC_CONFIGS: return BcLocalize("Configs");
 		case SETTINGS_NAV_LEAF_BC_INFO: return BcLocalize("Info");
-		case SETTINGS_NAV_LEAF_JC_PERFORMANCE: return "Performance";
-		case SETTINGS_NAV_LEAF_JC_LATENCY: return "Latency";
-		case SETTINGS_NAV_LEAF_JC_QOL: return "QoL & Audio";
-		case SETTINGS_NAV_LEAF_JC_CLIPS: return "Clips & Notes";
+		case SETTINGS_NAV_LEAF_JC_VISUALS: return "Visuals";
+		case SETTINGS_NAV_LEAF_JC_GAMEPLAY: return "Gameplay";
+		case SETTINGS_NAV_LEAF_JC_OTHERS: return "Others";
+		case SETTINGS_NAV_LEAF_JC_CONFIG: return "Config";
 		case SETTINGS_NAV_LEAF_HD_RANDOM_INFO: return "Randomizer";
 		case SETTINGS_NAV_LEAF_HD_FAKE_PING: return "Fake Ping";
 		case SETTINGS_NAV_LEAF_HD_SETTINGS: return "Settings";
@@ -554,6 +555,7 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 	if(HiddenUnlocked && s_aExpandedGroup[SETTINGS_NAV_GROUP_HIDDEN])
 		CollapseOthersIfNoSpace(SETTINGS_NAV_GROUP_HIDDEN);
 
+	const bool SearchOpen = BestClientSettingsSearch::IsSearchTabOpen();
 	for(int Group = 0; Group < SETTINGS_NAV_GROUP_COUNT; ++Group)
 	{
 		if(Group == SETTINGS_NAV_GROUP_HIDDEN && !HiddenUnlocked)
@@ -573,9 +575,12 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 		const ColorRGBA *pGroupInactive = NavOnLeft ? &GroupInactive : nullptr;
 		const ColorRGBA *pGroupActive = NavOnLeft ? &GroupActive : nullptr;
 		const ColorRGBA *pGroupHover = NavOnLeft ? &GroupHover : nullptr;
-		if(DoButton_MenuTab(&s_aGroupButtons[Group], apGroupNames[Group], Expanded || CurGroup == Group, &GroupButton, NavCorners, nullptr, pGroupInactive, pGroupActive, pGroupHover, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock ? 0.35f : 1.0f) && !ExploreLock)
+		if(DoButton_MenuTab(&s_aGroupButtons[Group], apGroupNames[Group], Expanded || (!SearchOpen && CurGroup == Group), &GroupButton, NavCorners, nullptr, pGroupInactive, pGroupActive, pGroupHover, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock ? 0.35f : 1.0f) && !ExploreLock)
 		{
-			s_aExpandedGroup[Group] = !s_aExpandedGroup[Group];
+			const bool WasSearchOpen = BestClientSettingsSearch::IsSearchTabOpen();
+			BestClientSettingsSearch::CloseSearchTab();
+			if(!(WasSearchOpen && s_aExpandedGroup[Group]))
+				s_aExpandedGroup[Group] = !s_aExpandedGroup[Group];
 			if(s_aExpandedGroup[Group])
 			{
 				if(Group == SETTINGS_NAV_GROUP_DDNET)
@@ -645,8 +650,9 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 			const ColorRGBA *pLeafInactive = NavOnLeft ? &LeafInactive : nullptr;
 			const ColorRGBA *pLeafActive = NavOnLeft ? &LeafActive : nullptr;
 			const ColorRGBA *pLeafHover = NavOnLeft ? &LeafHover : nullptr;
-			if(DoButton_MenuTab(&s_aLeafButtons[Leaf], LeafName(Leaf), CurLeaf == Leaf, &LeafButton, NavCorners, nullptr, pLeafInactive, pLeafActive, pLeafHover, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock && !AssetsLeaf ? 0.35f : 1.0f) && (!ExploreLock || AssetsLeaf))
+			if(DoButton_MenuTab(&s_aLeafButtons[Leaf], LeafName(Leaf), !SearchOpen && CurLeaf == Leaf, &LeafButton, NavCorners, nullptr, pLeafInactive, pLeafActive, pLeafHover, 10.0f, nullptr, true, IGraphics::CORNER_NONE, -1.0f, ExploreLock && !AssetsLeaf ? 0.35f : 1.0f) && (!ExploreLock || AssetsLeaf))
 			{
+				BestClientSettingsSearch::CloseSearchTab();
 				s_aExpandedGroup[Group] = true;
 				SaveSettingsNavExpanded(s_aExpandedGroup);
 				ApplyLeaf(this, Leaf);

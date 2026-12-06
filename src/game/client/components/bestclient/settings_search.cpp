@@ -12,6 +12,7 @@
 #include <engine/textrender.h>
 
 #include <game/client/components/bestclient/ui_theme/settings_nav.h>
+#include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/menus.h>
 #include <game/client/gameclient.h>
 #include <game/client/lineinput.h>
@@ -20,6 +21,7 @@
 #include <game/localization.h>
 
 #include <algorithm>
+#include <array>
 #include <vector>
 
 namespace BestClientSettingsSearch
@@ -34,28 +36,39 @@ static const SEntry gs_aCatalog[] = {
 #include "settings_search_catalog.inl"
 };
 
-struct SPopupContext : public SPopupMenuId
-{
-	CMenus *m_pMenus = nullptr;
-	CUi *m_pUi = nullptr;
-	CGameClient *m_pGameClient = nullptr;
-};
-
-static SPopupContext gs_PopupContext;
 static CLineInputBuffered<128> gs_SearchInput;
 static CScrollRegion gs_ResultsScroll;
+static bool gs_SearchTabOpen = false;
+static bool gs_ForceSearchFocus = false;
+static bool gs_aClientCollapsed[SETTINGS_NAV_GROUP_COUNT] = {};
+static char gs_aLastQuery[128] = "";
+static int gs_PendingAppearanceTab = -1;
+
 static const void *gs_pHighlightId = nullptr;
 static float gs_HighlightTime = 0.0f;
 static bool gs_PendingScroll = false;
 static CScrollRegion *gs_pActiveScroll = nullptr;
 static std::vector<CScrollRegion *> gs_vScrollStack;
 static const void *gs_pBlockHighlightDrawn = nullptr;
-static std::vector<int> gs_vFiltered;
+
+static const int gs_aClientOrder[4] = {
+	SETTINGS_NAV_GROUP_JUSTCLIENT,
+	SETTINGS_NAV_GROUP_BESTCLIENT,
+	SETTINGS_NAV_GROUP_TCLIENT,
+	SETTINGS_NAV_GROUP_DDNET,
+};
 
 static const char *CatalogText(const SEntry &Entry, const char *pText)
 {
-	if(pText && GroupForLeaf(Entry.m_Leaf) == SETTINGS_NAV_GROUP_BESTCLIENT)
+	if(!pText)
+		return "";
+	const int Group = GroupForLeaf(Entry.m_Leaf);
+	if(Group == SETTINGS_NAV_GROUP_BESTCLIENT)
 		return BcLocalize(pText);
+	if(Group == SETTINGS_NAV_GROUP_TCLIENT)
+		return TCLocalize(pText);
+	if(Group == SETTINGS_NAV_GROUP_JUSTCLIENT)
+		return pText;
 	return Localize(pText);
 }
 
@@ -63,64 +76,130 @@ static const char *LeafLabel(int Leaf)
 {
 	switch(Leaf)
 	{
+	case SETTINGS_NAV_LEAF_GENERAL: return Localize("General");
+	case SETTINGS_NAV_LEAF_TEE: return Localize("Tee");
+	case SETTINGS_NAV_LEAF_APPEARANCE: return Localize("Appearance");
+	case SETTINGS_NAV_LEAF_CONTROLS: return Localize("Controls");
+	case SETTINGS_NAV_LEAF_GRAPHICS: return Localize("Graphics");
+	case SETTINGS_NAV_LEAF_SOUND: return Localize("Sound");
+	case SETTINGS_NAV_LEAF_DDNET: return Localize("DDNet");
+	case SETTINGS_NAV_LEAF_ASSETS: return Localize("Assets");
+	case SETTINGS_NAV_LEAF_CREDITS: return Localize("Credits");
 	case SETTINGS_NAV_LEAF_TC_SETTINGS: return TCLocalize("Settings");
 	case SETTINGS_NAV_LEAF_TC_BIND_WHEEL: return TCLocalize("Bind Wheel");
 	case SETTINGS_NAV_LEAF_TC_WAR_LIST: return TCLocalize("War List");
 	case SETTINGS_NAV_LEAF_TC_CHAT_BINDS: return TCLocalize("Chat Binds");
 	case SETTINGS_NAV_LEAF_TC_STATUS_BAR: return TCLocalize("Status Bar");
 	case SETTINGS_NAV_LEAF_TC_INFO: return TCLocalize("Info");
-	case SETTINGS_NAV_LEAF_TC_PROFILE: return TCLocalize("Profiles");
-	case SETTINGS_NAV_LEAF_TC_CONFIGS: return TCLocalize("Configs");
+	case SETTINGS_NAV_LEAF_TC_PROFILE: return Localize("Profiles");
+	case SETTINGS_NAV_LEAF_TC_CONFIGS: return Localize("Configs");
 	case SETTINGS_NAV_LEAF_BC_VISUALS: return BcLocalize("Visuals");
 	case SETTINGS_NAV_LEAF_BC_GAMEPLAY: return BcLocalize("Gameplay");
 	case SETTINGS_NAV_LEAF_BC_OTHERS: return BcLocalize("Others");
 	case SETTINGS_NAV_LEAF_BC_CONFIGS: return BcLocalize("Configs");
 	case SETTINGS_NAV_LEAF_BC_INFO: return BcLocalize("Info");
+	case SETTINGS_NAV_LEAF_JC_VISUALS: return "Visuals";
+	case SETTINGS_NAV_LEAF_JC_GAMEPLAY: return "Gameplay";
+	case SETTINGS_NAV_LEAF_JC_OTHERS: return "Others";
+	case SETTINGS_NAV_LEAF_JC_CONFIG: return "Config";
+	default: return Localize("Settings");
+	}
+}
+
+static const char *GroupName(int Group)
+{
+	switch(Group)
+	{
+	case SETTINGS_NAV_GROUP_JUSTCLIENT: return "JustClient";
+	case SETTINGS_NAV_GROUP_BESTCLIENT: return Localize("BestClient");
+	case SETTINGS_NAV_GROUP_TCLIENT: return TCLocalize("TClient");
+	case SETTINGS_NAV_GROUP_DDNET: return Localize("DDNet");
 	default: return Localize("Settings");
 	}
 }
 
 static const char *GroupLabel(int Leaf)
 {
-	if(GroupForLeaf(Leaf) == SETTINGS_NAV_GROUP_TCLIENT)
-		return TCLocalize("TClient");
-	return Localize("BestClient");
+	return GroupName(GroupForLeaf(Leaf));
 }
 
-static void FormatPath(const SEntry &Entry, char *pBuf, size_t BufSize)
+static void FormatSubPath(const SEntry &Entry, char *pBuf, size_t BufSize)
 {
-	const char *pGroup = GroupLabel(Entry.m_Leaf);
 	const char *pLeaf = LeafLabel(Entry.m_Leaf);
 	const char *pSection = (Entry.m_pSection && Entry.m_pSection[0]) ? CatalogText(Entry, Entry.m_pSection) : nullptr;
 	if(pSection && str_comp(pSection, pLeaf) != 0)
-		str_format(pBuf, BufSize, "%s > %s > %s", pGroup, pLeaf, pSection);
+		str_format(pBuf, BufSize, "%s > %s", pLeaf, pSection);
 	else
-		str_format(pBuf, BufSize, "%s > %s", pGroup, pLeaf);
+		str_copy(pBuf, pLeaf, BufSize);
+}
+
+static bool TokenMatchesEntry(const SEntry &Entry, const char *pToken)
+{
+	if(str_utf8_find_nocase(CatalogText(Entry, Entry.m_pName), pToken) || str_utf8_find_nocase(Entry.m_pName, pToken))
+		return true;
+	if(Entry.m_pSection && Entry.m_pSection[0])
+	{
+		if(str_utf8_find_nocase(CatalogText(Entry, Entry.m_pSection), pToken) || str_utf8_find_nocase(Entry.m_pSection, pToken))
+			return true;
+	}
+	if(str_utf8_find_nocase(LeafLabel(Entry.m_Leaf), pToken))
+		return true;
+	if(str_utf8_find_nocase(GroupLabel(Entry.m_Leaf), pToken))
+		return true;
+	return false;
 }
 
 static bool EntryMatches(const SEntry &Entry, const char *pQuery)
 {
 	if(!pQuery || !pQuery[0])
 		return false;
-	return str_utf8_find_nocase(CatalogText(Entry, Entry.m_pName), pQuery) || str_utf8_find_nocase(Entry.m_pName, pQuery);
+	const char *p = pQuery;
+	bool AnyToken = false;
+	while(*p)
+	{
+		while(*p == ' ' || *p == '\t')
+			++p;
+		if(!*p)
+			break;
+		char aToken[64];
+		size_t Len = 0;
+		while(*p && *p != ' ' && *p != '\t' && Len + 1 < sizeof(aToken))
+			aToken[Len++] = *p++;
+		aToken[Len] = '\0';
+		while(*p && *p != ' ' && *p != '\t')
+			++p;
+		AnyToken = true;
+		if(!TokenMatchesEntry(Entry, aToken))
+			return false;
+	}
+	return AnyToken;
 }
 
-static void RebuildFilter()
+static int AppearanceTabForSection(const char *pSection)
 {
-	gs_vFiltered.clear();
-	const char *pQuery = gs_SearchInput.GetString();
-	if(!pQuery[0])
-		return;
-	for(int i = 0; i < (int)std::size(gs_aCatalog); ++i)
-	{
-		if(EntryMatches(gs_aCatalog[i], pQuery))
-			gs_vFiltered.push_back(i);
-	}
+	if(!pSection)
+		return -1;
+	if(str_comp(pSection, "HUD") == 0)
+		return 0;
+	if(str_comp(pSection, "Chat") == 0)
+		return 1;
+	if(str_comp(pSection, "Name Plate") == 0)
+		return 2;
+	if(str_comp(pSection, "Hook Collisions") == 0)
+		return 3;
+	if(str_comp(pSection, "Info Messages") == 0)
+		return 4;
+	if(str_comp(pSection, "Laser") == 0)
+		return 5;
+	return -1;
 }
 
 static void NavigateTo(CMenus *pMenus, const SEntry &Entry)
 {
+	CloseSearchTab();
 	ApplyLeaf(pMenus, Entry.m_Leaf);
+	if(Entry.m_Leaf == SETTINGS_NAV_LEAF_APPEARANCE)
+		gs_PendingAppearanceTab = AppearanceTabForSection(Entry.m_pSection);
 	gs_pHighlightId = Entry.m_pId;
 	if(Entry.m_pRequireEnabled && *Entry.m_pRequireEnabled == 0)
 		gs_pHighlightId = Entry.m_pRequireEnabled;
@@ -128,181 +207,532 @@ static void NavigateTo(CMenus *pMenus, const SEntry &Entry)
 	gs_PendingScroll = true;
 }
 
-static bool gs_ForceSearchFocus = false;
-
-static bool DoDarkSearchEdit(CUi *pUi, CLineInput *pLineInput, const CUIRect *pRect, float FontSize, bool HotkeyEnabled)
+bool IsSearchTabOpen()
 {
-	static bool s_Focused = false;
-	if(gs_ForceSearchFocus)
-	{
-		s_Focused = true;
-		gs_ForceSearchFocus = false;
-	}
-	const bool Inside = pUi->MouseHovered(pRect);
-	const bool Changed = pLineInput->WasChanged();
-	const bool CursorChanged = pLineInput->WasCursorChanged();
-
-	if(HotkeyEnabled && pUi->Input()->ModifierIsPressed() && pUi->Input()->KeyPress(KEY_F))
-	{
-		pUi->SetActiveItem(pLineInput);
-		pLineInput->SelectAll();
-		s_Focused = true;
-	}
-
-	if(pUi->MouseButtonClicked(0))
-		s_Focused = Inside;
-
-	if(Inside && !pUi->MouseButton(0))
-		pUi->SetHotItem(pLineInput);
-
-	if(Inside && pUi->MouseButton(0))
-		pUi->SetActiveItem(pLineInput);
-	else if(pUi->CheckActiveItem(pLineInput) && !pUi->MouseButton(0))
-		pUi->SetActiveItem(nullptr);
-
-	if(pUi->Enabled() && s_Focused)
-		pLineInput->Activate(EInputPriority::UI);
-	else
-		pLineInput->Deactivate();
-
-	pRect->Draw(ColorRGBA(1.0f, 1.0f, 1.0f, s_Focused ? 0.14f : (Inside ? 0.11f : 0.08f)), IGraphics::CORNER_ALL, 3.0f);
-
-	CUIRect Textbox;
-	pRect->VMargin(4.0f, &Textbox);
-	pLineInput->SetEmptyText(Localize("Search"));
-	float ScrollOffset = pLineInput->GetScrollOffset();
-	Textbox.x -= ScrollOffset;
-	pUi->ClipEnable(pRect);
-	pLineInput->Render(&Textbox, FontSize, TEXTALIGN_ML, Changed || CursorChanged, -1.0f, 0.0f, {});
-	pUi->ClipDisable();
-
-	return Changed;
+	return gs_SearchTabOpen;
 }
 
-static CUi::EPopupMenuFunctionResult PopupRender(void *pContext, CUIRect View, bool Active)
+void OpenSearchTab(const char *pQuery)
 {
-	SPopupContext *pPopup = static_cast<SPopupContext *>(pContext);
-	CMenus *pMenus = pPopup->m_pMenus;
-	CUi *pUi = pPopup->m_pUi;
-	CGameClient *pGameClient = pPopup->m_pGameClient;
-
-	CUIRect SearchBar, List;
-	View.HSplitTop(26.0f, &SearchBar, &List);
-	List.HSplitTop(6.0f, nullptr, &List);
-
-	DoDarkSearchEdit(pUi, &gs_SearchInput, &SearchBar, 13.0f, Active && !pGameClient->m_GameConsole.IsActive());
-	RebuildFilter();
-
-	CScrollRegionParams ScrollParams;
-	ScrollParams.m_ScrollbarThickness = 10.0f;
-	ScrollParams.m_ScrollbarMargin = 4.0f;
-	ScrollParams.m_ScrollbarNoOuterMargin = true;
-	ScrollParams.m_ScrollUnit = 42.0f;
-	ScrollParams.m_ForceShowScrollbar = gs_vFiltered.size() > 5;
-	gs_ResultsScroll.Begin(&List, &ScrollParams);
-
-	if(gs_vFiltered.empty())
-	{
-		CUIRect Empty;
-		List.HSplitTop(24.0f, &Empty, &List);
-		if(gs_ResultsScroll.AddRect(Empty))
-		{
-			const char *pEmpty = gs_SearchInput.IsEmpty() ? BcLocalize("Type to search settings") : Localize("No results");
-			pUi->DoLabel(&Empty, pEmpty, 12.0f, TEXTALIGN_MC);
-		}
-	}
-	else
-	{
-		for(size_t i = 0; i < gs_vFiltered.size(); ++i)
-		{
-			const int Index = gs_vFiltered[i];
-			const SEntry &Entry = gs_aCatalog[Index];
-			CUIRect Row, Title, Path;
-			if(i > 0)
-				List.HSplitTop(2.0f, nullptr, &List);
-			List.HSplitTop(40.0f, &Row, &List);
-			if(!gs_ResultsScroll.AddRect(Row))
-				continue;
-
-			if(pUi->HotItem() == &gs_aCatalog[Index])
-				Row.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f), IGraphics::CORNER_ALL, 4.0f);
-
-			Row.HSplitTop(18.0f, &Title, &Path);
-			pUi->DoLabel(&Title, CatalogText(Entry, Entry.m_pName), 13.0f, TEXTALIGN_ML);
-
-			char aPath[256];
-			FormatPath(Entry, aPath, sizeof(aPath));
-			SLabelProperties Props;
-			Props.SetColor(ColorRGBA(0.7f, 0.7f, 0.7f, 1.0f));
-			pUi->DoLabel(&Path, aPath, 11.0f, TEXTALIGN_ML, Props);
-
-			if(Active && pUi->DoButtonLogic(&gs_aCatalog[Index], 0, &Row, BUTTONFLAG_LEFT))
-			{
-				NavigateTo(pMenus, Entry);
-				gs_ResultsScroll.End();
-				return CUi::POPUP_CLOSE_CURRENT;
-			}
-		}
-	}
-
-	gs_ResultsScroll.End();
-	return CUi::POPUP_KEEP_OPEN;
-}
-
-static void OpenSearchPopup(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, const CUIRect &Anchor)
-{
-	gs_PopupContext.m_pMenus = pMenus;
-	gs_PopupContext.m_pUi = pUi;
-	gs_PopupContext.m_pGameClient = pGameClient;
-	const float PopupW = 320.0f;
-	const float PopupH = 320.0f;
-	const float X = BestClientUiTheme::IsSettingsNavOnLeft() ? Anchor.x : (Anchor.x + Anchor.w - PopupW);
-	const float Y = Anchor.y + Anchor.h + 4.0f;
-	pUi->DoPopupMenu(&gs_PopupContext, X, Y, PopupW, PopupH, &gs_PopupContext, PopupRender);
+	gs_SearchTabOpen = true;
 	gs_ForceSearchFocus = true;
-	pUi->SetActiveItem(&gs_SearchInput);
-	gs_SearchInput.SelectAll();
+	if(pQuery != nullptr)
+	{
+		gs_SearchInput.Set(pQuery);
+		for(bool &Collapsed : gs_aClientCollapsed)
+			Collapsed = false;
+	}
+}
+
+void CloseSearchTab()
+{
+	gs_SearchTabOpen = false;
+	gs_ForceSearchFocus = false;
+}
+
+bool ConsumeAppearanceTab(int &CurTab)
+{
+	if(gs_PendingAppearanceTab < 0)
+		return false;
+	CurTab = gs_PendingAppearanceTab;
+	gs_PendingAppearanceTab = -1;
+	return true;
 }
 
 void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInput *pInput, CUIRect Corner)
 {
-	CUIRect Button = Corner;
-	if(BestClientUiTheme::IsSettingsNavOnLeft())
-	{
-		Button.VSplitLeft(12.0f, nullptr, &Button);
-		Button.VSplitLeft(28.0f, &Button, nullptr);
-	}
-	else
-	{
-		Button.VSplitRight(12.0f, &Button, nullptr);
-		Button.VSplitRight(28.0f, nullptr, &Button);
-	}
-	Button.HMargin(11.0f, &Button);
+	CUIRect BtnRect = Corner;
+	BtnRect.VMargin(10.0f, &BtnRect);
+	BtnRect.HMargin(11.0f, &BtnRect);
 
-	static char s_IconId;
-	const bool Open = pUi->IsPopupOpen(&gs_PopupContext);
-	const bool Hot = pUi->HotItem() == &s_IconId;
+	static CButtonContainer s_SearchCornerBtn;
+	if(pMenus->DoButton_Menu(&s_SearchCornerBtn, "", gs_SearchTabOpen ? 1 : 0, &BtnRect, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f))
+	{
+		if(gs_SearchTabOpen)
+			CloseSearchTab();
+		else
+			OpenSearchTab();
+	}
+
+	CUIRect Inner, IconRect, LabelRect;
+	BtnRect.VMargin(8.0f, &Inner);
+	Inner.VSplitLeft(14.0f, &IconRect, &LabelRect);
+	LabelRect.VSplitLeft(5.0f, nullptr, &LabelRect);
 
 	pUi->TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	pUi->TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
-	{
-		SLabelProperties Props;
-		Props.SetColor(ColorRGBA(1.0f, 1.0f, 1.0f, Open || Hot ? 1.0f : 0.65f));
-		pUi->DoLabel(&Button, FontIcon::MAGNIFYING_GLASS, Button.h * 0.85f, TEXTALIGN_MC, Props);
-	}
+	pUi->DoLabel(&IconRect, FontIcon::MAGNIFYING_GLASS, 11.0f, TEXTALIGN_MC);
 	pUi->TextRender()->SetRenderFlags(0);
 	pUi->TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
-
-	if(pUi->DoButtonLogic(&s_IconId, 0, &Button, BUTTONFLAG_LEFT))
-	{
-		if(Open)
-			pUi->ClosePopupMenu(&gs_PopupContext);
-		else
-			OpenSearchPopup(pMenus, pUi, pGameClient, Button);
-	}
+	pUi->DoLabel(&LabelRect, Localize("Search"), 12.0f, TEXTALIGN_ML);
 
 	if(!pUi->IsPopupOpen() && !pGameClient->m_GameConsole.IsActive() && pInput->ModifierIsPressed() && pInput->KeyPress(KEY_F))
-		OpenSearchPopup(pMenus, pUi, pGameClient, Button);
+		OpenSearchTab();
+}
+
+static void DrawWindowChrome(CUi *pUi, const CUIRect &WinRect, int Group, const char *pBadgeText, bool Collapsed, bool ClipInteractive, CUIRect &OutBodyRect)
+{
+	const float TitleBarH = 24.0f;
+	// Subtle 1px rounded desktop-window border
+	WinRect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.16f), IGraphics::CORNER_ALL, 6.0f);
+
+	CUIRect Inner;
+	WinRect.Margin(1.0f, &Inner);
+
+	CUIRect TitleBar;
+	if(Collapsed)
+	{
+		TitleBar = Inner;
+		OutBodyRect = {0.0f, 0.0f, 0.0f, 0.0f};
+	}
+	else
+	{
+		Inner.HSplitTop(TitleBarH, &TitleBar, &OutBodyRect);
+		OutBodyRect.HSplitTop(1.0f, nullptr, &OutBodyRect); // 1px hairline divider
+	}
+
+	const int TitleCorners = Collapsed ? IGraphics::CORNER_ALL : IGraphics::CORNER_T;
+	DrawUiMainPanel(&TitleBar, ColorRGBA(0.0f, 0.0f, 0.0f, 0.68f), false, TitleCorners, 5.0f);
+
+	CUIRect TitleContent = TitleBar;
+	TitleContent.VMargin(8.0f, &TitleContent);
+
+	CUIRect MinBtn, BadgeRect, NameRect;
+	TitleContent.VSplitRight(18.0f, &TitleContent, &MinBtn);
+	MinBtn.HMargin(4.0f, &MinBtn);
+	TitleContent.VSplitRight(6.0f, &TitleContent, nullptr);
+
+	const float BadgeW = std::max(24.0f, pUi->TextRender()->TextWidth(10.0f, pBadgeText) + 12.0f);
+	TitleContent.VSplitRight(BadgeW, &NameRect, &BadgeRect);
+	BadgeRect.HMargin(4.0f, &BadgeRect);
+	NameRect.VSplitRight(6.0f, &NameRect, nullptr);
+
+	// Client window title
+	SLabelProperties TitleProps;
+	TitleProps.m_MaxWidth = NameRect.w;
+	TitleProps.m_EllipsisAtEnd = true;
+	pUi->DoLabel(&NameRect, GroupName(Group), 12.5f, TEXTALIGN_ML, TitleProps);
+
+	// Match/tab count pill
+	BadgeRect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.09f), IGraphics::CORNER_ALL, 3.0f);
+	SLabelProperties BadgeProps;
+	BadgeProps.SetColor(ColorRGBA(0.84f, 0.84f, 0.84f, 1.0f));
+	pUi->DoLabel(&BadgeRect, pBadgeText, 10.0f, TEXTALIGN_MC, BadgeProps);
+
+	// Minimize/expand window button
+	static char s_aTitleBtnIds[SETTINGS_NAV_GROUP_COUNT];
+	const bool TitleHot = ClipInteractive && pUi->HotItem() == &s_aTitleBtnIds[Group];
+	MinBtn.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, TitleHot ? 0.24f : 0.10f), IGraphics::CORNER_ALL, 3.0f);
+	pUi->DoLabel(&MinBtn, Collapsed ? "+" : "-", 11.5f, TEXTALIGN_MC);
+
+	if(ClipInteractive && pUi->DoButtonLogic(&s_aTitleBtnIds[Group], 0, &TitleBar, BUTTONFLAG_LEFT))
+		gs_aClientCollapsed[Group] = !gs_aClientCollapsed[Group];
+
+	if(!Collapsed)
+		DrawUiBlock(&OutBodyRect, IGraphics::CORNER_B, 5.0f);
+}
+
+static void RenderOverviewWindows(CMenus *pMenus, CUi *pUi, const CUIRect &Workspace, float &TotalHeight)
+{
+	static const int s_aJcLeaves[] = {
+		SETTINGS_NAV_LEAF_JC_VISUALS,
+		SETTINGS_NAV_LEAF_JC_GAMEPLAY,
+		SETTINGS_NAV_LEAF_JC_OTHERS,
+		SETTINGS_NAV_LEAF_JC_CONFIG,
+	};
+	static const int s_aBcLeaves[] = {
+		SETTINGS_NAV_LEAF_BC_VISUALS,
+		SETTINGS_NAV_LEAF_BC_GAMEPLAY,
+		SETTINGS_NAV_LEAF_BC_OTHERS,
+		SETTINGS_NAV_LEAF_BC_CONFIGS,
+		SETTINGS_NAV_LEAF_BC_INFO,
+	};
+	static const int s_aTcLeaves[] = {
+		SETTINGS_NAV_LEAF_TC_SETTINGS,
+		SETTINGS_NAV_LEAF_TC_BIND_WHEEL,
+		SETTINGS_NAV_LEAF_TC_WAR_LIST,
+		SETTINGS_NAV_LEAF_TC_CHAT_BINDS,
+		SETTINGS_NAV_LEAF_TC_STATUS_BAR,
+		SETTINGS_NAV_LEAF_TC_PROFILE,
+		SETTINGS_NAV_LEAF_TC_CONFIGS,
+		SETTINGS_NAV_LEAF_TC_INFO,
+	};
+	static const int s_aDdLeaves[] = {
+		SETTINGS_NAV_LEAF_GENERAL,
+		SETTINGS_NAV_LEAF_TEE,
+		SETTINGS_NAV_LEAF_APPEARANCE,
+		SETTINGS_NAV_LEAF_CONTROLS,
+		SETTINGS_NAV_LEAF_GRAPHICS,
+		SETTINGS_NAV_LEAF_SOUND,
+		SETTINGS_NAV_LEAF_DDNET,
+		SETTINGS_NAV_LEAF_ASSETS,
+	};
+
+	const float ColGap = 12.0f;
+	const float WinGap = 12.0f;
+	const float TitleBarH = 24.0f;
+	const float BodyPad = 7.0f;
+	const float BtnH = 24.0f;
+	const float BtnGap = 5.0f;
+
+	CUIRect LeftCol, RightCol;
+	Workspace.VSplitMid(&LeftCol, &RightCol, ColGap);
+	float aColY[2] = {Workspace.y, Workspace.y};
+	const float aColX[2] = {LeftCol.x, RightCol.x};
+	const float aColW[2] = {LeftCol.w, RightCol.w};
+
+	static CButtonContainer s_aQuickLeafBtns[SETTINGS_NAV_LEAF_COUNT];
+
+	for(int idx = 0; idx < 4; ++idx)
+	{
+		const int Group = gs_aClientOrder[idx];
+		const int *pLeaves = nullptr;
+		int LeafCount = 0;
+		if(Group == SETTINGS_NAV_GROUP_JUSTCLIENT)
+		{
+			pLeaves = s_aJcLeaves;
+			LeafCount = (int)std::size(s_aJcLeaves);
+		}
+		else if(Group == SETTINGS_NAV_GROUP_BESTCLIENT)
+		{
+			pLeaves = s_aBcLeaves;
+			LeafCount = (int)std::size(s_aBcLeaves);
+		}
+		else if(Group == SETTINGS_NAV_GROUP_TCLIENT)
+		{
+			pLeaves = s_aTcLeaves;
+			LeafCount = (int)std::size(s_aTcLeaves);
+		}
+		else
+		{
+			pLeaves = s_aDdLeaves;
+			LeafCount = (int)std::size(s_aDdLeaves);
+		}
+
+		std::vector<int> vVisible;
+		vVisible.reserve(LeafCount);
+		for(int i = 0; i < LeafCount; ++i)
+		{
+			if(IsLeafVisible(pLeaves[i], g_Config.m_TcTClientSettingsTabs, g_Config.m_BcBestClientSettingsTabs))
+				vVisible.push_back(pLeaves[i]);
+		}
+
+		const bool Collapsed = gs_aClientCollapsed[Group];
+		const int NumRows = ((int)vVisible.size() + 1) / 2;
+		const float BodyH = Collapsed ? 0.0f : (BodyPad * 2.0f + NumRows * BtnH + std::max(0, NumRows - 1) * BtnGap);
+		const float WinH = 2.0f + TitleBarH + (Collapsed ? 0.0f : (1.0f + BodyH));
+
+		const int Col = aColY[0] <= aColY[1] ? 0 : 1;
+		CUIRect WinRect = {aColX[Col], aColY[Col], aColW[Col], WinH};
+		aColY[Col] += WinH + WinGap;
+
+		char aBadge[32];
+		str_format(aBadge, sizeof(aBadge), "%d", (int)vVisible.size());
+
+		const bool Visible = !gs_ResultsScroll.RectClipped(WinRect);
+		CUIRect BodyRect;
+		if(Visible)
+			DrawWindowChrome(pUi, WinRect, Group, aBadge, Collapsed, !pUi->IsPopupOpen(), BodyRect);
+
+		if(Visible && !Collapsed)
+		{
+			CUIRect Grid;
+			BodyRect.Margin(BodyPad, &Grid);
+			const float CellW = (Grid.w - BtnGap) * 0.5f;
+			for(size_t i = 0; i < vVisible.size(); ++i)
+			{
+				const int Row = (int)(i / 2);
+				const int CellCol = (int)(i % 2);
+				CUIRect Btn = {
+					Grid.x + CellCol * (CellW + BtnGap),
+					Grid.y + Row * (BtnH + BtnGap),
+					CellW,
+					BtnH,
+				};
+				if(gs_ResultsScroll.RectClipped(Btn))
+					continue;
+				const int Leaf = vVisible[i];
+				if(pMenus->DoButton_Menu(&s_aQuickLeafBtns[Leaf], LeafLabel(Leaf), 0, &Btn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f))
+				{
+					CloseSearchTab();
+					ApplyLeaf(pMenus, Leaf);
+					return;
+				}
+			}
+		}
+	}
+
+	TotalHeight = std::max(aColY[0], aColY[1]) - Workspace.y;
+}
+
+static void DrawResultRow(CMenus *pMenus, CUi *pUi, const CUIRect &RowRect, int CatalogIndex, bool &OutNavigated)
+{
+	const SEntry &Entry = gs_aCatalog[CatalogIndex];
+	const bool Active = !pUi->IsPopupOpen();
+	const bool Hot = Active && pUi->HotItem() == &gs_aCatalog[CatalogIndex];
+
+	DrawUiButton(&RowRect, ColorRGBA(1.0f, 1.0f, 1.0f, Hot ? 0.28f : 0.11f), Hot, IGraphics::CORNER_ALL, 4.0f);
+
+	CUIRect Content = RowRect;
+	Content.VMargin(7.0f, &Content);
+
+	CUIRect NameRect, PathRect;
+	Content.VSplitRight(Content.w * 0.38f, &NameRect, &PathRect);
+	NameRect.VSplitRight(6.0f, &NameRect, nullptr);
+
+	SLabelProperties NameProps;
+	NameProps.m_MaxWidth = NameRect.w;
+	NameProps.m_EllipsisAtEnd = true;
+	pUi->DoLabel(&NameRect, CatalogText(Entry, Entry.m_pName), 11.5f, TEXTALIGN_ML, NameProps);
+
+	char aSubPath[160];
+	FormatSubPath(Entry, aSubPath, sizeof(aSubPath));
+	SLabelProperties PathProps;
+	PathProps.SetColor(ColorRGBA(0.76f, 0.76f, 0.76f, 1.0f));
+	PathProps.m_MaxWidth = PathRect.w;
+	PathProps.m_EllipsisAtEnd = true;
+	pUi->DoLabel(&PathRect, aSubPath, 9.5f, TEXTALIGN_MR, PathProps);
+
+	if(Active && pUi->DoButtonLogic(&gs_aCatalog[CatalogIndex], 0, &RowRect, BUTTONFLAG_LEFT))
+	{
+		NavigateTo(pMenus, Entry);
+		OutNavigated = true;
+	}
+}
+
+void RenderSearchTab(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, CUIRect MainView)
+{
+	if(!pUi->IsPopupOpen() && !pGameClient->m_GameConsole.IsActive() && pUi->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+	{
+		CloseSearchTab();
+		return;
+	}
+
+	if(gs_ForceSearchFocus)
+	{
+		pUi->SetActiveItem(&gs_SearchInput);
+		gs_SearchInput.SelectAll();
+		gs_ForceSearchFocus = false;
+	}
+
+	// Top bar: native DDNet search input + Back button
+	CUIRect HeaderRow, SearchBar, BackBtn;
+	MainView.HSplitTop(24.0f, &HeaderRow, &MainView);
+	HeaderRow.VSplitRight(84.0f, &SearchBar, &BackBtn);
+	SearchBar.VSplitRight(8.0f, &SearchBar, nullptr);
+
+	pUi->DoEditBox_Search(&gs_SearchInput, &SearchBar, 13.0f, !pUi->IsPopupOpen() && !pGameClient->m_GameConsole.IsActive());
+
+	static CButtonContainer s_BackBtn;
+	if(pMenus->DoButton_Menu(&s_BackBtn, Localize("Back"), 0, &BackBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f))
+	{
+		CloseSearchTab();
+		return;
+	}
+
+	const char *pQuery = gs_SearchInput.GetString();
+	if(str_comp(pQuery, gs_aLastQuery) != 0)
+	{
+		str_copy(gs_aLastQuery, pQuery, sizeof(gs_aLastQuery));
+		for(bool &Collapsed : gs_aClientCollapsed)
+			Collapsed = false;
+	}
+
+	// Filter catalog grouped by client
+	std::array<std::vector<int>, SETTINGS_NAV_GROUP_COUNT> aGrouped;
+	int TotalMatches = 0;
+	int MatchedClients = 0;
+	if(pQuery[0] != '\0')
+	{
+		for(int i = 0; i < (int)std::size(gs_aCatalog); ++i)
+		{
+			if(!EntryMatches(gs_aCatalog[i], pQuery))
+				continue;
+			const int Group = GroupForLeaf(gs_aCatalog[i].m_Leaf);
+			if(Group < 0 || Group >= SETTINGS_NAV_GROUP_COUNT)
+				continue;
+			aGrouped[Group].push_back(i);
+			TotalMatches++;
+		}
+		for(int Group : gs_aClientOrder)
+		{
+			if(!aGrouped[Group].empty())
+				MatchedClients++;
+		}
+	}
+
+	// Status bar
+	CUIRect StatusRow;
+	MainView.HSplitTop(6.0f, nullptr, &MainView);
+	MainView.HSplitTop(16.0f, &StatusRow, &MainView);
+	MainView.HSplitTop(8.0f, nullptr, &MainView);
+
+	SLabelProperties StatusProps;
+	StatusProps.SetColor(ColorRGBA(0.78f, 0.78f, 0.78f, 1.0f));
+	if(pQuery[0] == '\0')
+	{
+		pUi->DoLabel(&StatusRow, "Type to search all settings across JustClient, BestClient, TClient & DDNet — or pick a client section below", 11.0f, TEXTALIGN_ML, StatusProps);
+	}
+	else if(TotalMatches == 0)
+	{
+		char aStatus[160];
+		str_format(aStatus, sizeof(aStatus), "No settings matching \"%s\"", pQuery);
+		pUi->DoLabel(&StatusRow, aStatus, 11.0f, TEXTALIGN_ML, StatusProps);
+	}
+	else
+	{
+		char aStatus[128];
+		str_format(aStatus, sizeof(aStatus), "%d %s across %d %s",
+			TotalMatches,
+			TotalMatches == 1 ? "setting" : "settings",
+			MatchedClients,
+			MatchedClients == 1 ? "client" : "clients");
+		pUi->DoLabel(&StatusRow, aStatus, 11.0f, TEXTALIGN_ML, StatusProps);
+	}
+
+	// Scrollable desktop-window workspace
+	CScrollRegionParams ScrollParams;
+	ScrollParams.m_ScrollUnit = 48.0f;
+	ScrollParams.m_ScrollbarMargin = 5.0f;
+	gs_ResultsScroll.Begin(&MainView, &ScrollParams);
+	MainView.VSplitLeft(2.0f, nullptr, &MainView);
+	MainView.VSplitRight(6.0f, &MainView, nullptr);
+
+	float TotalHeight = 0.0f;
+	if(pQuery[0] == '\0')
+	{
+		RenderOverviewWindows(pMenus, pUi, MainView, TotalHeight);
+	}
+	else if(TotalMatches == 0)
+	{
+		CUIRect EmptyBox = {MainView.x, MainView.y + 8.0f, MainView.w, 64.0f};
+		DrawUiBlock(&EmptyBox, IGraphics::CORNER_ALL, 8.0f);
+		SLabelProperties EmptyProps;
+		EmptyProps.SetColor(ColorRGBA(0.8f, 0.8f, 0.8f, 1.0f));
+		pUi->DoLabel(&EmptyBox, Localize("No results"), 13.5f, TEXTALIGN_MC, EmptyProps);
+		TotalHeight = 80.0f;
+	}
+	else
+	{
+		const float ColGap = 12.0f;
+		const float WinGap = 12.0f;
+		const float TitleBarH = 24.0f;
+		const float BodyPad = 6.0f;
+		const float RowH = 24.0f;
+		const float RowGap = 3.0f;
+
+		bool Navigated = false;
+
+		if(MatchedClients == 1)
+		{
+			// Single matching client: wide desktop window with 2 internal columns when > 5 matches
+			int OnlyGroup = SETTINGS_NAV_GROUP_JUSTCLIENT;
+			for(int Group : gs_aClientOrder)
+			{
+				if(!aGrouped[Group].empty())
+				{
+					OnlyGroup = Group;
+					break;
+				}
+			}
+			const auto &vEntries = aGrouped[OnlyGroup];
+			const bool Collapsed = gs_aClientCollapsed[OnlyGroup];
+			const bool TwoCols = vEntries.size() > 5;
+			const int NumRows = TwoCols ? (((int)vEntries.size() + 1) / 2) : (int)vEntries.size();
+			const float BodyH = Collapsed ? 0.0f : (BodyPad * 2.0f + NumRows * RowH + std::max(0, NumRows - 1) * RowGap);
+			const float WinH = 2.0f + TitleBarH + (Collapsed ? 0.0f : (1.0f + BodyH));
+
+			CUIRect WinRect = {MainView.x, MainView.y, MainView.w, WinH};
+			char aBadge[32];
+			str_format(aBadge, sizeof(aBadge), "%d", (int)vEntries.size());
+
+			CUIRect BodyRect;
+			if(!gs_ResultsScroll.RectClipped(WinRect))
+				DrawWindowChrome(pUi, WinRect, OnlyGroup, aBadge, Collapsed, !pUi->IsPopupOpen(), BodyRect);
+
+			if(!Collapsed && !gs_ResultsScroll.RectClipped(WinRect))
+			{
+				CUIRect Inner;
+				BodyRect.Margin(BodyPad, &Inner);
+				const float CellGap = 6.0f;
+				const float CellW = TwoCols ? ((Inner.w - CellGap) * 0.5f) : Inner.w;
+				for(size_t i = 0; i < vEntries.size() && !Navigated; ++i)
+				{
+					const int Row = TwoCols ? (int)(i / 2) : (int)i;
+					const int Col = TwoCols ? (int)(i % 2) : 0;
+					CUIRect RowRect = {
+						Inner.x + Col * (CellW + CellGap),
+						Inner.y + Row * (RowH + RowGap),
+						CellW,
+						RowH,
+					};
+					if(gs_ResultsScroll.RectClipped(RowRect))
+						continue;
+					DrawResultRow(pMenus, pUi, RowRect, vEntries[i], Navigated);
+				}
+			}
+			TotalHeight = WinH + WinGap;
+		}
+		else
+		{
+			// 2..4 matching clients: balanced 2-column desktop-window masonry
+			CUIRect LeftCol, RightCol;
+			MainView.VSplitMid(&LeftCol, &RightCol, ColGap);
+			float aColY[2] = {MainView.y, MainView.y};
+			const float aColX[2] = {LeftCol.x, RightCol.x};
+			const float aColW[2] = {LeftCol.w, RightCol.w};
+
+			for(int Group : gs_aClientOrder)
+			{
+				if(Navigated)
+					break;
+				const auto &vEntries = aGrouped[Group];
+				if(vEntries.empty())
+					continue;
+
+				const bool Collapsed = gs_aClientCollapsed[Group];
+				const int Count = (int)vEntries.size();
+				const float BodyH = Collapsed ? 0.0f : (BodyPad * 2.0f + Count * RowH + std::max(0, Count - 1) * RowGap);
+				const float WinH = 2.0f + TitleBarH + (Collapsed ? 0.0f : (1.0f + BodyH));
+
+				const int Col = aColY[0] <= aColY[1] ? 0 : 1;
+				CUIRect WinRect = {aColX[Col], aColY[Col], aColW[Col], WinH};
+				aColY[Col] += WinH + WinGap;
+
+				char aBadge[32];
+				str_format(aBadge, sizeof(aBadge), "%d", Count);
+
+				if(gs_ResultsScroll.RectClipped(WinRect))
+					continue;
+
+				CUIRect BodyRect;
+				DrawWindowChrome(pUi, WinRect, Group, aBadge, Collapsed, !pUi->IsPopupOpen(), BodyRect);
+				if(Collapsed)
+					continue;
+
+				CUIRect Inner;
+				BodyRect.Margin(BodyPad, &Inner);
+				for(int i = 0; i < Count && !Navigated; ++i)
+				{
+					CUIRect RowRect = {
+						Inner.x,
+						Inner.y + i * (RowH + RowGap),
+						Inner.w,
+						RowH,
+					};
+					if(gs_ResultsScroll.RectClipped(RowRect))
+						continue;
+					DrawResultRow(pMenus, pUi, RowRect, vEntries[i], Navigated);
+				}
+			}
+
+			TotalHeight = std::max(aColY[0], aColY[1]) - MainView.y;
+		}
+	}
+
+	CUIRect Bounds = {MainView.x, MainView.y, MainView.w, TotalHeight + 4.0f};
+	gs_ResultsScroll.AddRect(Bounds);
+	gs_ResultsScroll.End();
 }
 
 void Update(float DeltaTime)

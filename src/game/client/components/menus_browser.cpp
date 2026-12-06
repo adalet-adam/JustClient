@@ -324,8 +324,25 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 	}
 
+	const int ActiveFavFolderIdx = (g_Config.m_UiPage == PAGE_FAVORITES) ? GameClient()->m_JustClient.ActiveFavFolderIndex() : 0;
+	const auto &vFavFolders = GameClient()->m_JustClient.FavFolders();
+	const bool FilterByFolder = ActiveFavFolderIdx > 0 && ActiveFavFolderIdx <= (int)vFavFolders.size();
+	std::vector<int> vVisibleIndices;
+	if(FilterByFolder)
+	{
+		const std::string &TargetFolder = vFavFolders[ActiveFavFolderIdx - 1];
+		vVisibleIndices.reserve(NumServers);
+		for(int i = 0; i < NumServers; ++i)
+		{
+			const CServerInfo *pItem = ServerBrowser()->SortedGet(i);
+			if(pItem && str_comp(GameClient()->m_JustClient.GetServerFolder(pItem->m_aAddress), TargetFolder.c_str()) == 0)
+				vVisibleIndices.push_back(i);
+		}
+	}
+	const int DisplayCount = FilterByFolder ? (int)vVisibleIndices.size() : NumServers;
+
 	s_ListBox.SetActive(!Ui()->IsPopupOpen());
-	s_ListBox.DoStart(ms_ListheaderHeight, NumServers, 1, 3, -1, &View, false);
+	s_ListBox.DoStart(ms_ListheaderHeight, DisplayCount, 1, 3, -1, &View, false);
 
 	// bestclient
 	bool RevealServerPreview = m_ServerBrowserShouldRevealSelection;
@@ -362,8 +379,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		RevealServerPreview = true;
 	const float PreviewHeight = m_ServerMapPreview.RowHeight();
 	// bestclient
-	for(int i = 0; i < NumServers; i++)
+	for(int RowIdx = 0; RowIdx < DisplayCount; RowIdx++)
 	{
+		const int i = FilterByFolder ? vVisibleIndices[RowIdx] : RowIdx;
 		const CServerInfo *pItem = ServerBrowser()->SortedGet(i);
 		const CCommunity *pCommunity = ServerBrowser()->Community(pItem->m_aCommunityId);
 
@@ -617,7 +635,10 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		m_ServerMapPreview.Clear();
 	// bestclient
 
-	const int NewSelected = s_ListBox.DoEnd();
+	const int RawSelected = s_ListBox.DoEnd();
+	const int NewSelected = FilterByFolder
+		? ((RawSelected >= 0 && RawSelected < (int)vVisibleIndices.size()) ? vVisibleIndices[RawSelected] : -1)
+		: RawSelected;
 	if(NewSelected != m_SelectedIndex)
 	{
 		m_SelectedIndex = NewSelected;
@@ -2556,6 +2577,127 @@ void CMenus::RenderServerbrowser(CUIRect MainView)
 {
 	UpdateCommunityCache(false);
 
+	// JustClient (#31): full DDNet-native Recent Servers panel when the permanent [↺] tab is active
+	if(GameClient()->m_JustClient.IsRecentServersTabOpen())
+	{
+		GameClient()->m_MenuBackground.ChangePosition(CMenuBackground::POS_BROWSER_FAVORITES);
+		MainView.Draw(ms_ColorTabbarActive, IGraphics::CORNER_B, 10.0f);
+		MainView.Margin(10.0f, &MainView);
+
+		CUIRect ListArea, BottomBar;
+		MainView.HSplitBottom(30.0f, &ListArea, &BottomBar);
+		ListArea.HSplitBottom(6.0f, &ListArea, nullptr);
+
+		const auto &vHist = GameClient()->m_JustClient.ServerHistory();
+		static CListBox s_RecentListBox;
+		static int s_SelectedRecent = 0;
+		if(!vHist.empty())
+			s_SelectedRecent = std::clamp(s_SelectedRecent, 0, (int)vHist.size() - 1);
+		else
+			s_SelectedRecent = -1;
+
+		// DDNet-native table header bar
+		CUIRect Headers;
+		ListArea.HSplitTop(ms_ListheaderHeight, &Headers, &ListArea);
+		Headers.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.25f), IGraphics::CORNER_T, 5.0f);
+		Headers.VSplitRight(s_RecentListBox.ScrollbarWidthMax(), &Headers, nullptr);
+		ListArea.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.15f), IGraphics::CORNER_B, 5.0f);
+
+		auto SplitHistCols = [](CUIRect Row, CUIRect &ColName, CUIRect &ColMap, CUIRect &ColAddr, CUIRect &ColTime, CUIRect &ColDate) {
+			Row.VMargin(6.0f, &Row);
+			Row.VSplitRight(115.0f, &Row, &ColDate);
+			Row.VSplitRight(72.0f, &Row, &ColTime);
+			Row.VSplitRight(160.0f, &Row, &ColAddr);
+			Row.VSplitRight(155.0f, &ColName, &ColMap);
+		};
+
+		CUIRect HName, HMap, HAddr, HTime, HDate;
+		SplitHistCols(Headers, HName, HMap, HAddr, HTime, HDate);
+		Ui()->DoLabel(&HName, Localize("Name"), 12.0f, TEXTALIGN_ML);
+		Ui()->DoLabel(&HMap, Localize("Map"), 12.0f, TEXTALIGN_ML);
+		Ui()->DoLabel(&HAddr, Localize("Address"), 12.0f, TEXTALIGN_ML);
+		Ui()->DoLabel(&HTime, "Time", 12.0f, TEXTALIGN_MR);
+		Ui()->DoLabel(&HDate, "Last Played", 12.0f, TEXTALIGN_MR);
+
+		if(vHist.empty())
+		{
+			Ui()->DoLabel(&ListArea, "No recent servers yet. Join any server and it will appear here.", 14.0f, TEXTALIGN_MC);
+		}
+		else
+		{
+			s_RecentListBox.SetActive(!Ui()->IsPopupOpen());
+			s_RecentListBox.DoStart(ms_ListheaderHeight, (int)vHist.size(), 1, 3, s_SelectedRecent, &ListArea, false);
+			for(size_t i = 0; i < vHist.size(); ++i)
+			{
+				const CListboxItem Item = s_RecentListBox.DoNextItem(reinterpret_cast<const void *>(static_cast<uintptr_t>(0x7C6000 + i)), (int)i == s_SelectedRecent);
+				if(!Item.m_Visible)
+					continue;
+				if((i % 2) == 1 && (int)i != s_SelectedRecent)
+					Item.m_Rect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.04f), IGraphics::CORNER_NONE, 0.0f);
+
+				CUIRect CName, CMap, CAddr, CTime, CDate;
+				SplitHistCols(Item.m_Rect, CName, CMap, CAddr, CTime, CDate);
+				CName.VSplitRight(6.0f, &CName, nullptr);
+				CMap.VSplitRight(6.0f, &CMap, nullptr);
+				CAddr.VSplitRight(6.0f, &CAddr, nullptr);
+
+				SLabelProperties PName;
+				PName.m_MaxWidth = CName.w;
+				PName.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&CName, vHist[i].m_ServerName.c_str(), 12.0f, TEXTALIGN_ML, PName);
+
+				SLabelProperties PMap;
+				PMap.m_MaxWidth = CMap.w;
+				PMap.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&CMap, vHist[i].m_MapName.c_str(), 12.0f, TEXTALIGN_ML, PMap);
+
+				SLabelProperties PAddr;
+				PAddr.SetColor(ColorRGBA(0.78f, 0.78f, 0.78f, 1.0f));
+				PAddr.m_MaxWidth = CAddr.w;
+				PAddr.m_EllipsisAtEnd = true;
+				Ui()->DoLabel(&CAddr, vHist[i].m_Addr.c_str(), 11.0f, TEXTALIGN_ML, PAddr);
+
+				char aDur[32];
+				str_format(aDur, sizeof(aDur), "%dm %02ds", vHist[i].m_DurationSec / 60, vHist[i].m_DurationSec % 60);
+				Ui()->DoLabel(&CTime, aDur, 11.0f, TEXTALIGN_MR);
+
+				SLabelProperties PDate;
+				PDate.SetColor(ColorRGBA(0.78f, 0.78f, 0.78f, 1.0f));
+				Ui()->DoLabel(&CDate, vHist[i].m_LastPlayed.c_str(), 10.5f, TEXTALIGN_MR, PDate);
+			}
+			const int NewSel = s_RecentListBox.DoEnd();
+			if(NewSel >= 0 && NewSel < (int)vHist.size())
+			{
+				s_SelectedRecent = NewSel;
+				str_copy(g_Config.m_UiServerAddress, vHist[s_SelectedRecent].m_Addr.c_str());
+			}
+		}
+
+		// Bottom action bar (DDNet native)
+		CUIRect InfoLabel, BtnClear, BtnConnect;
+		BottomBar.VSplitRight(110.0f, &BottomBar, &BtnConnect);
+		BottomBar.VSplitRight(6.0f, &BottomBar, nullptr);
+		BottomBar.VSplitRight(90.0f, &InfoLabel, &BtnClear);
+		InfoLabel.VSplitRight(8.0f, &InfoLabel, nullptr);
+
+		char aSummary[64];
+		str_format(aSummary, sizeof(aSummary), "%d recent %s", (int)vHist.size(), vHist.size() == 1 ? "server" : "servers");
+		Ui()->DoLabel(&InfoLabel, aSummary, 12.0f, TEXTALIGN_ML);
+
+		static CButtonContainer s_RecentConnectBtn, s_RecentClearBtn;
+		const bool WantConnect = (!vHist.empty() && s_RecentListBox.WasItemActivated()) ||
+					 (DoButton_Menu(&s_RecentConnectBtn, Localize("Connect"), 0, &BtnConnect) && !vHist.empty());
+		if(WantConnect && s_SelectedRecent >= 0 && s_SelectedRecent < (int)vHist.size())
+		{
+			Client()->Connect(vHist[s_SelectedRecent].m_Addr.c_str());
+		}
+		if(DoButton_Menu(&s_RecentClearBtn, Localize("Clear"), 0, &BtnClear))
+		{
+			GameClient()->m_JustClient.ClearServerHistory();
+		}
+		return;
+	}
+
 	switch(g_Config.m_UiPage)
 	{
 	case PAGE_INTERNET:
@@ -2612,6 +2754,144 @@ void CMenus::RenderServerbrowser(CUIRect MainView)
 
 	ToolBox.HSplitTop(24.0f, &TabBar, &ToolBox);
 	ServerList.HSplitBottom(65.0f, &ServerList, &StatusBox);
+
+	// JustClient (#40): DDNet-native Unlimited Custom Favorite Server Folders (Create / Rename / Delete / Assign)
+	if(g_Config.m_UiPage == PAGE_FAVORITES)
+	{
+		static int s_FolderEditMode = 0; // 0 = closed, 1 = create new, 2 = rename active
+		static CLineInputBuffered<40> s_FolderNameInput;
+
+		const auto &vFolders = GameClient()->m_JustClient.FavFolders();
+		const int CurFilter = GameClient()->m_JustClient.ActiveFavFolderIndex();
+
+		CUIRect FavBar, TabsArea, ControlsArea;
+		ServerList.HSplitTop(22.0f, &FavBar, &ServerList);
+		ServerList.HSplitTop(4.0f, nullptr, &ServerList);
+
+		const CServerInfo *pCurFav = (m_SelectedIndex >= 0 && m_SelectedIndex < ServerBrowser()->NumSortedServers()) ? ServerBrowser()->SortedGet(m_SelectedIndex) : nullptr;
+		const bool HasCustomSelected = CurFilter > 0 && CurFilter <= (int)vFolders.size();
+		const float ControlsW = 24.0f + (HasCustomSelected ? (4.0f + 24.0f + 4.0f + 24.0f) : 0.0f) + (pCurFav && !vFolders.empty() ? (4.0f + 116.0f) : 0.0f);
+		FavBar.VSplitRight(ControlsW, &TabsArea, &ControlsArea);
+		TabsArea.VSplitRight(6.0f, &TabsArea, nullptr);
+
+		// Render "All" + all custom folder tabs cleanly
+		const int TotalTabs = 1 + (int)vFolders.size();
+		const float MaxTabW = std::min(110.0f, (TabsArea.w - std::max(0, TotalTabs - 1) * 3.0f) / (float)TotalTabs);
+		static std::vector<CButtonContainer> s_vFolderTabBtns;
+		if((int)s_vFolderTabBtns.size() < TotalTabs)
+			s_vFolderTabBtns.resize(TotalTabs);
+
+		for(int t = 0; t < TotalTabs; ++t)
+		{
+			CUIRect Btn;
+			TabsArea.VSplitLeft(MaxTabW, &Btn, &TabsArea);
+			if(t < TotalTabs - 1)
+				TabsArea.VSplitLeft(3.0f, nullptr, &TabsArea);
+			const int Corners = (TotalTabs == 1) ? IGraphics::CORNER_ALL : (t == 0 ? IGraphics::CORNER_L : (t == TotalTabs - 1 ? IGraphics::CORNER_R : IGraphics::CORNER_NONE));
+			const char *pLabel = (t == 0) ? "All" : vFolders[t - 1].c_str();
+			if(DoButton_MenuTab(&s_vFolderTabBtns[t], pLabel, CurFilter == t, &Btn, Corners, nullptr, nullptr, nullptr, nullptr, 4.0f))
+			{
+				GameClient()->m_JustClient.SetActiveFavFolderIndex(t);
+				s_FolderEditMode = 0;
+			}
+		}
+
+		// Right controls: [+] New Folder, [Pencil] Rename, [Trash] Delete, [Folder: X] Assign server
+		CUIRect AddBtn;
+		ControlsArea.VSplitLeft(24.0f, &AddBtn, &ControlsArea);
+		static CButtonContainer s_AddFolderBtn;
+		if(DoButton_Menu(&s_AddFolderBtn, "+", s_FolderEditMode == 1 ? 1 : 0, &AddBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f))
+		{
+			if(s_FolderEditMode == 1)
+				s_FolderEditMode = 0;
+			else
+			{
+				s_FolderEditMode = 1;
+				s_FolderNameInput.Clear();
+				Ui()->SetActiveItem(&s_FolderNameInput);
+			}
+		}
+		GameClient()->m_Tooltips.DoToolTip(&s_AddFolderBtn, &AddBtn, "Create new folder tab");
+
+		if(HasCustomSelected)
+		{
+			ControlsArea.VSplitLeft(4.0f, nullptr, &ControlsArea);
+			CUIRect RenBtn, DelBtn;
+			ControlsArea.VSplitLeft(24.0f, &RenBtn, &ControlsArea);
+			ControlsArea.VSplitLeft(4.0f, nullptr, &ControlsArea);
+			ControlsArea.VSplitLeft(24.0f, &DelBtn, &ControlsArea);
+
+			TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
+			TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
+			static CButtonContainer s_RenameFolderBtn, s_DeleteFolderBtn;
+			if(DoButton_Menu(&s_RenameFolderBtn, FontIcon::PENCIL, s_FolderEditMode == 2 ? 1 : 0, &RenBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f))
+			{
+				if(s_FolderEditMode == 2)
+					s_FolderEditMode = 0;
+				else
+				{
+					s_FolderEditMode = 2;
+					s_FolderNameInput.Set(vFolders[CurFilter - 1].c_str());
+					s_FolderNameInput.SelectAll();
+					Ui()->SetActiveItem(&s_FolderNameInput);
+				}
+			}
+			if(DoButton_Menu(&s_DeleteFolderBtn, FontIcon::TRASH, 0, &DelBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f))
+			{
+				GameClient()->m_JustClient.DeleteFavFolder(CurFilter - 1);
+				s_FolderEditMode = 0;
+			}
+			TextRender()->SetRenderFlags(0);
+			TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
+			GameClient()->m_Tooltips.DoToolTip(&s_RenameFolderBtn, &RenBtn, "Rename folder");
+			GameClient()->m_Tooltips.DoToolTip(&s_DeleteFolderBtn, &DelBtn, "Delete folder");
+		}
+
+		if(pCurFav && !vFolders.empty())
+		{
+			ControlsArea.VSplitLeft(4.0f, nullptr, &ControlsArea);
+			const char *pAssigned = GameClient()->m_JustClient.GetServerFolder(pCurFav->m_aAddress);
+			char aAssignLabel[64];
+			str_format(aAssignLabel, sizeof(aAssignLabel), "Folder: %s", (pAssigned && pAssigned[0]) ? pAssigned : "None");
+			static CButtonContainer s_AssignFolderBtn;
+			if(DoButton_Menu(&s_AssignFolderBtn, aAssignLabel, (pAssigned && pAssigned[0]) ? 1 : 0, &ControlsArea, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f))
+				GameClient()->m_JustClient.CycleServerFolder(pCurFav->m_aAddress);
+			GameClient()->m_Tooltips.DoToolTip(&s_AssignFolderBtn, &ControlsArea, "Click to assign selected server to a folder");
+		}
+
+		// Inline DDNet-native Create / Rename folder bar when active
+		if(s_FolderEditMode != 0)
+		{
+			CUIRect EditBar, EditLbl, EditBox, OkBtn, CancelBtn;
+			ServerList.HSplitTop(22.0f, &EditBar, &ServerList);
+			ServerList.HSplitTop(4.0f, nullptr, &ServerList);
+
+			EditBar.VSplitLeft(86.0f, &EditLbl, &EditBar);
+			EditBar.VSplitRight(64.0f, &EditBar, &CancelBtn);
+			EditBar.VSplitRight(4.0f, &EditBar, nullptr);
+			EditBar.VSplitRight(70.0f, &EditBox, &OkBtn);
+			EditBox.VSplitRight(6.0f, &EditBox, nullptr);
+
+			Ui()->DoLabel(&EditLbl, s_FolderEditMode == 1 ? "New folder:" : "Rename:", 11.5f, TEXTALIGN_ML);
+			Ui()->DoEditBox(&s_FolderNameInput, &EditBox, 11.5f);
+
+			static CButtonContainer s_FolderOkBtn, s_FolderCancelBtn;
+			const bool Submitted = DoButton_Menu(&s_FolderOkBtn, s_FolderEditMode == 1 ? "Create" : Localize("Save"), 0, &OkBtn) ||
+					       (Ui()->CheckActiveItem(&s_FolderNameInput) && (Input()->KeyPress(KEY_RETURN) || Input()->KeyPress(KEY_KP_ENTER)));
+			if(Submitted)
+			{
+				if(s_FolderEditMode == 1)
+					GameClient()->m_JustClient.CreateFavFolder(s_FolderNameInput.GetString());
+				else if(HasCustomSelected)
+					GameClient()->m_JustClient.RenameFavFolder(CurFilter - 1, s_FolderNameInput.GetString());
+				s_FolderEditMode = 0;
+			}
+			if(DoButton_Menu(&s_FolderCancelBtn, Localize("Cancel"), 0, &CancelBtn) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+			{
+				s_FolderEditMode = 0;
+			}
+		}
+	}
 
 	bool WasListboxItemActivated;
 	RenderServerbrowserServerList(ServerList, WasListboxItemActivated);

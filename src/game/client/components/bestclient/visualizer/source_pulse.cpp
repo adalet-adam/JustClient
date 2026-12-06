@@ -464,7 +464,7 @@ namespace BestClientVisualizer
 						vMonoBuffer.resize(FramesPerRead);
 						Attr.fragsize = (uint32_t)(sizeof(float) * vReadBuffer.size());
 						int Error = 0;
-						pSimple = pa_simple_new(nullptr, "BestClient", PA_STREAM_RECORD, Candidate.m_MonitorSource.c_str(), "music visualizer", &Spec, nullptr, &Attr, &Error);
+						pSimple = pa_simple_new(nullptr, "JustClient", PA_STREAM_RECORD, Candidate.m_MonitorSource.c_str(), "music visualizer", &Spec, nullptr, &Attr, &Error);
 						if(!pSimple)
 							continue;
 

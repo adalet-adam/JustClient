@@ -5,7 +5,9 @@
 #include <engine/console.h>
 #include <engine/graphics.h>
 #include <engine/input.h>
+#include <engine/shared/protocol.h>
 #include <game/client/component.h>
+#include <game/client/components/binds.h>
 #include <game/client/lineinput.h>
 
 #include <atomic>
@@ -13,6 +15,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+class CAnimState;
+class CTeeRenderInfo;
 
 class CJustClient : public CComponent
 {
@@ -54,6 +59,25 @@ public:
 		int64_t m_ExpireTime = 0;
 	};
 
+	struct SHistoryEntry
+	{
+		std::string m_Addr;
+		std::string m_ServerName;
+		std::string m_MapName;
+		std::string m_LastPlayed;
+		int m_DurationSec = 0;
+	};
+
+	struct SInboxEntry
+	{
+		std::string m_Time;
+		std::string m_Author;
+		std::string m_Message;
+		std::string m_Server;
+		bool m_IsWhisper = false;
+		int64_t m_CreatedTime = 0;
+	};
+
 	int Sizeof() const override { return sizeof(*this); }
 
 	void OnInit() override;
@@ -64,7 +88,8 @@ public:
 	void OnNewSnapshot() override;
 	void OnUpdate() override;
 	void OnRender() override;
-	void RenderWorldAndHud();
+	void RenderWorldEffects();
+	void RenderHudOverlays();
 	void RenderMenuOverlays();
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
 	bool OnInput(const IInput::CEvent &Event) override;
@@ -110,7 +135,92 @@ public:
 	// Toast helper
 	void ShowToast(const char *pTitle, const char *pSubtitle, const char *pFolderPath = nullptr, bool AskOpenFolder = false, float DurationSec = 7.0f);
 
+	// KoG Auto-Login
+	CBindSlot ParseKogLoginBind() const;
+
+	// Visual FX (#1, #11, #13, #14, #18, #19)
+	struct SSpeedPullRenderState
+	{
+		bool m_Active = false;
+		vec2 m_Forward = vec2(1.0f, 0.0f);
+		float m_Intensity = 0.0f;
+		float m_StretchPx = 0.0f;
+	};
+	void BeginSpeedPullRender(int ClientId, vec2 Position, vec2 Vel, bool Local);
+	void EndSpeedPullRender() { m_ActiveSpeedPull.m_Active = false; }
+	const SSpeedPullRenderState &ActiveSpeedPull() const { return m_ActiveSpeedPull; }
+	void OnExplosionFx(vec2 Pos, float Alpha);
+	void OnHammerHitFx(vec2 Pos, float Alpha);
+	void AddCameraShake(float Strength, vec2 WorldPos, float MaxDist = 900.0f);
+	void ApplyCameraShake(vec2 &Center);
+
+	// Server & Map History (#31) + Browser Tab
+	const std::vector<SHistoryEntry> &ServerHistory() const { return m_vHistory; }
+	void ClearServerHistory();
+	bool IsRecentServersTabOpen() const { return m_RecentServersTabOpen; }
+	void SetRecentServersTabOpen(bool Open) { m_RecentServersTabOpen = Open; }
+
+	// Custom Favorite Server Folders (#40)
+	const std::vector<std::string> &FavFolders() const { return m_vFavFolders; }
+	int ActiveFavFolderIndex() const { return m_FavFolderFilter; } // 0 = All, 1..N = m_vFavFolders[i-1]
+	void SetActiveFavFolderIndex(int Index);
+	bool CreateFavFolder(const char *pName);
+	bool RenameFavFolder(int FolderIdx, const char *pNewName);
+	void DeleteFavFolder(int FolderIdx);
+	const char *GetServerFolder(const char *pAddr) const;
+	void SetServerFolder(const char *pAddr, const char *pFolder);
+	void CycleServerFolder(const char *pAddr);
+
+	// Mentions & Whispers Inbox + Pinned Overlay (#41)
+	void AddInboxMessage(const char *pAuthor, const char *pMessage, bool IsWhisper);
+	const std::vector<SInboxEntry> &InboxMessages() const { return m_vInbox; }
+	int UnreadInboxCount() const { return m_UnreadInbox; }
+	void MarkInboxRead() { m_UnreadInbox = 0; }
+	void ClearInbox();
+
 private:
+	struct STrajSample
+	{
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		bool m_Jumped = false;
+		bool m_Hooked = false;
+		vec2 m_HookPos = vec2(0.0f, 0.0f);
+	};
+
+	struct SSpeedPullState
+	{
+		bool m_Init = false;
+		vec2 m_LagPos = vec2(0.0f, 0.0f);
+		vec2 m_PrevVel = vec2(0.0f, 0.0f);
+		vec2 m_SmoothDir = vec2(1.0f, 0.0f);
+		float m_PullIntensity = 0.0f;
+		int64_t m_LastTime = 0;
+	};
+
+	struct SShockwave
+	{
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		float m_Age = 0.0f;
+		float m_Life = 0.35f;
+		float m_StartR = 8.0f;
+		float m_EndR = 72.0f;
+		ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 0.8f);
+		bool m_Vortex = false;
+		float m_Rot = 0.0f;
+	};
+
+	struct SSpark
+	{
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_Vel = vec2(0.0f, 0.0f);
+		float m_Age = 0.0f;
+		float m_Life = 0.45f;
+		float m_Size = 6.0f;
+		ColorRGBA m_Color = ColorRGBA(1.0f, 0.9f, 0.7f, 0.9f);
+		float m_Gravity = 420.0f;
+		bool m_Additive = true;
+	};
+
 	// Console callbacks
 	static void ConSaveClip(IConsole::IResult *pResult, void *pUserData);
 	static void ConSaveClipGif(IConsole::IResult *pResult, void *pUserData);
@@ -123,23 +233,45 @@ private:
 
 	// Sub-renderers
 	void RenderFreezeHeatmap();
+	void RenderFreezeTrajectory();
+	void RenderWorldFx();
 	void RenderHdrPass();
 	void RenderLagDetector();
 	void RenderAutoJoinBanner();
+	void RenderClipboardBanner();
+	void RenderPinnedMentions();
 	void RenderSessionHud();
 	void RenderCrashRestoreBanner();
 	void RenderToast();
 	void RenderCommandPalette();
 
-	// Persistence helpers
+	// Helpers
+	void InitFxTextures();
+	void SpawnShockwave(vec2 Pos, float StartR, float EndR, float Life, ColorRGBA Color, bool Vortex = false);
+	void SpawnSparks(vec2 Pos, int Count, float MinSpeed, float MaxSpeed, float Size, float Life, ColorRGBA Color, float Gravity = 420.0f, bool Additive = true, vec2 BaseVel = vec2(0.0f, 0.0f));
+	void SpawnPortalVortex(vec2 Pos, ColorRGBA Color);
+	void UpdateWorldFx();
 	void LoadPlayerNotes();
 	void SavePlayerNotes();
+	void LoadServerHistory();
+	void SaveServerHistory();
+	void RecordServerHistory(const char *pAddr, const char *pServerName, const char *pMapName);
+	void FlushActiveHistoryDuration();
+	void LoadServerTags();
+	void SaveServerTags();
+	void UpdateClipboardConnect();
 	void WriteSessionLock(const char *pAddr, const char *pServerName, const char *pMapName);
 	void ClearSessionLock();
 	void CheckCrashLockOnStartup();
 	void UpdateLagMetrics();
 	void UpdateFreezeAndSession();
 	void UpdateAutoJoin();
+	bool IsCurrentServerKoG() const;
+	void UpdateKogAutoLogin();
+
+	// Procedural FX textures
+	IGraphics::CTextureHandle m_GlowTex;
+	IGraphics::CTextureHandle m_RingTex;
 
 	// Lag detector state
 	int64_t m_LastSnapTime = 0;
@@ -155,6 +287,32 @@ private:
 	std::vector<SHeatPoint> m_vHeatPoints;
 	bool m_WasFrozenNormal = false;
 	bool m_WasFrozenPractice = false;
+
+	// Last Freeze Trajectory (#1)
+	std::vector<STrajSample> m_vTrajRing;
+	std::vector<STrajSample> m_vFrozenTraj;
+	float m_FrozenTrajTimer = 0.0f;
+	int m_TrajLastTick = -1;
+	int m_PrevJumpedBits = 0;
+
+	// Speed-Pull Stretch Distortion (#11)
+	SSpeedPullState m_aSpeedPull[MAX_CLIENTS];
+	SSpeedPullRenderState m_ActiveSpeedPull;
+
+	// Shockwave / Vortex / Surface FX (#13, #14, #18)
+	std::vector<SShockwave> m_vShockwaves;
+	std::vector<SSpark> m_vSparks;
+	bool m_FxHasPrevLocal = false;
+	vec2 m_FxPrevLocalPos = vec2(0.0f, 0.0f);
+	vec2 m_FxPrevLocalVel = vec2(0.0f, 0.0f);
+	bool m_FxPrevGrounded = true;
+	int64_t m_FxLastWallSparkTime = 0;
+	int64_t m_FxLastWallHitTime = 0;
+	int64_t m_FxLastUpdateTime = 0;
+
+	// Micro Camera Shake (#19)
+	float m_ShakeTrauma = 0.0f;
+	float m_ShakePhase = 0.0f;
 
 	// Session stats state
 	SSessionStats m_Session;
@@ -181,6 +339,27 @@ private:
 	// Player Notes
 	std::unordered_map<std::string, std::string> m_PlayerNotes;
 
+	// Server & Map History (#31)
+	std::vector<SHistoryEntry> m_vHistory;
+	int64_t m_HistorySessionStart = 0;
+	std::string m_HistoryActiveAddr;
+	std::string m_HistoryActiveMap;
+	bool m_RecentServersTabOpen = false;
+
+	// Clipboard IP Connect (#39)
+	int64_t m_NextClipboardPoll = 0;
+	std::string m_ClipboardAddr;
+	std::string m_DismissedClipboard;
+
+	// Custom Favorite Server Folders (#40)
+	std::vector<std::string> m_vFavFolders;
+	std::unordered_map<std::string, std::string> m_ServerFolderMap;
+	int m_FavFolderFilter = 0;
+
+	// Mentions & Whispers Inbox (#41)
+	std::vector<SInboxEntry> m_vInbox;
+	int m_UnreadInbox = 0;
+
 	// Crash-Only Restore
 	bool m_CrashRestoreAvailable = false;
 	std::string m_CrashAddr;
@@ -195,6 +374,10 @@ private:
 	CLineInputBuffered<128> m_PaletteInput;
 	int m_PaletteSelected = 0;
 	int m_PaletteScrollDelta = 0;
+
+	// KoG Auto-Login
+	bool m_KogAutoLoginDone = false;
+	int64_t m_KogOnlineSince = 0;
 };
 
 #endif

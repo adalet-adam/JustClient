@@ -33,6 +33,23 @@ MACRO_CONFIG_INT(JcCrashRestore, jc_crash_restore, 1, 0, 1, CFGFLAG_CLIENT | CFG
 MACRO_CONFIG_INT(JcPaletteHotkey, jc_palette_hotkey, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable Ctrl+K in-game Command Palette")
 MACRO_CONFIG_INT(JcPlayerNotesScoreboard, jc_player_notes_scoreboard, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Display personal player notes next to names in scoreboard")
 MACRO_CONFIG_INT(JcSeeBestClientPlayers, jc_see_bestclient_players, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "See other BestClient players (read-only, never reports your presence to BestClient servers)")
+MACRO_CONFIG_INT(JcKogAutoLogin, jc_kog_auto_login, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically trigger your login bind when joining a KoG server")
+MACRO_CONFIG_STR(JcKogLoginBind, jc_kog_login_bind, 32, "l", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Key bind triggered for KoG auto-login (default: l)")
+MACRO_CONFIG_INT(JcClipboardConnect, jc_clipboard_connect, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Detect copied server addresses in clipboard and offer quick 1-click connect")
+MACRO_CONFIG_INT(JcMentionsInbox, jc_mentions_inbox, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collect chat mentions and whispers into JustClient Inbox")
+MACRO_CONFIG_INT(JcMentionsPin, jc_mentions_pin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pin incoming mentions and whispers visibly above chat so spam cannot bury them")
+MACRO_CONFIG_INT(JcMentionsPinSec, jc_mentions_pin_sec, 15, 3, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many seconds pinned mentions and whispers stay visible above chat")
+
+// Visual FX & Trajectory
+MACRO_CONFIG_INT(JcFreezeTrajectory, jc_freeze_trajectory, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show last 1.5s movement path, jump markers, and hook beam briefly after freezing")
+MACRO_CONFIG_INT(JcSpeedPullFx, jc_speed_pull_fx, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Cinematic translucent speed-pull elastic stretch distortion when accelerating fast")
+MACRO_CONFIG_INT(JcSpeedPullStrength, jc_speed_pull_strength, 80, 20, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Speed-pull distortion stretch strength percent")
+MACRO_CONFIG_INT(JcSpeedPullOthers, jc_speed_pull_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply speed-pull distortion effect to other players too")
+MACRO_CONFIG_INT(JcShockwaveFx, jc_shockwave_fx, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Soft shockwave rings and gravity embers on explosions, hammer hits, hard wall impacts, and unfreeze")
+MACRO_CONFIG_INT(JcPortalVortexFx, jc_portal_vortex_fx, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Swirling portal rings and upward motes on teleporters and map finishes")
+MACRO_CONFIG_INT(JcSurfaceFx, jc_surface_fx, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Soft landing dust puffs and high-speed wall-slide sparks")
+MACRO_CONFIG_INT(JcMicroShake, jc_micro_shake, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Subtle dynamic micro camera shake on explosions, hammer hits, and hard wall impacts")
+MACRO_CONFIG_INT(JcMicroShakeStrength, jc_micro_shake_strength, 40, 10, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic micro camera shake strength percent")
 
 // Instant Replay / Medal Alternative
 MACRO_CONFIG_INT(JcClipDuration, jc_clip_duration, 30, 5, 120, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Instant clip replay duration in seconds")

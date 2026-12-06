@@ -1025,7 +1025,11 @@ void CGameClient::OnRender()
 		{
 			const int64_t TimeStart = time_get_nanoseconds().count();
 			m_AspectRatio.PrepareComponent(pComponent);
+			if(pComponent == &m_Menus)
+				m_JustClient.RenderHudOverlays();
 			pComponent->OnRender();
+			if(pComponent == &m_Players)
+				m_JustClient.RenderWorldEffects();
 			const int64_t TimeDelta = time_get_nanoseconds().count() - TimeStart;
 			bool MissingName = false;
 			if(g_Config.m_BcProfiler)
@@ -1049,7 +1053,11 @@ void CGameClient::OnRender()
 		for(auto &pComponent : m_vpAll)
 		{
 			m_AspectRatio.PrepareComponent(pComponent);
+			if(pComponent == &m_Menus)
+				m_JustClient.RenderHudOverlays();
 			pComponent->OnRender();
+			if(pComponent == &m_Players)
+				m_JustClient.RenderWorldEffects();
 		}
 	}
 	else
@@ -1076,7 +1084,11 @@ void CGameClient::OnRender()
 		if(CanUseHudCache)
 		{
 			for(size_t i = 0; i < m_HudCacheStartIndex; ++i)
+			{
 				m_vpAll[i]->OnRender();
+				if(m_vpAll[i] == &m_Players)
+					m_JustClient.RenderWorldEffects();
+			}
 
 			const int64_t Now = time_get();
 			const int64_t HudInterval = time_freq() / g_Config.m_GfxHudCacheHz;
@@ -1107,7 +1119,7 @@ void CGameClient::OnRender()
 			}
 
 			m_Hud.RenderCursorLive();
-			m_JustClient.RenderWorldAndHud();
+			m_JustClient.RenderHudOverlays();
 
 			for(size_t i = m_HudCacheEndIndex; i < m_vpAll.size(); ++i)
 				m_vpAll[i]->OnRender();
@@ -1118,8 +1130,10 @@ void CGameClient::OnRender()
 			for(auto &pComponent : m_vpAll)
 			{
 				if(pComponent == &m_Menus)
-					m_JustClient.RenderWorldAndHud();
+					m_JustClient.RenderHudOverlays();
 				pComponent->OnRender();
+				if(pComponent == &m_Players)
+					m_JustClient.RenderWorldEffects();
 			}
 		}
 	}

@@ -343,6 +343,8 @@ void CEffects::Confetti(vec2 Pos, float Alpha)
 
 void CEffects::Explosion(vec2 Pos, float Alpha)
 {
+	// JustClient
+	GameClient()->m_JustClient.OnExplosionFx(Pos, Alpha);
 	// bestclient
 	const bool CustomExplosion = GameClient()->m_WeaponVfx.TriggerExplosion(Pos, Alpha);
 	// bestclient
@@ -431,6 +433,7 @@ void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume, bool OtherPlayer)
 	// bestclient
 
 	// add the explosion
+	GameClient()->m_JustClient.OnHammerHitFx(Pos, Alpha);
 	CParticle p;
 	p.SetDefault();
 	p.m_Spr = SPRITE_PART_HIT01;

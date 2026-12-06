@@ -23,6 +23,11 @@ struct SEntry
 };
 
 void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInput *pInput, CUIRect Corner);
+bool IsSearchTabOpen();
+void OpenSearchTab(const char *pQuery = nullptr);
+void CloseSearchTab();
+void RenderSearchTab(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, CUIRect MainView);
+bool ConsumeAppearanceTab(int &CurTab);
 void Update(float DeltaTime);
 void DrawItemHighlight(const void *pId, const CUIRect *pRect);
 void DrawBlockHighlight(const void *pId, const CUIRect *pRect);

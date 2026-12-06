@@ -1193,30 +1193,34 @@ void CMenus::RenderInGameNetwork(CUIRect MainView)
 	MainView.HSplitTop(24.0f, &TabBar, &MainView);
 
 	int NewPage = g_Config.m_UiPage;
+	const bool RecentOpen = GameClient()->m_JustClient.IsRecentServersTabOpen();
 
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT | ETextRenderFlags::TEXT_RENDER_FLAG_NO_OVERSIZE);
 
 	TabBar.VSplitLeft(75.0f, &Button, &TabBar);
 	static CButtonContainer s_InternetButton;
-	if(DoButton_MenuTab(&s_InternetButton, FontIcon::EARTH_AMERICAS, g_Config.m_UiPage == PAGE_INTERNET, &Button, IGraphics::CORNER_NONE))
+	if(DoButton_MenuTab(&s_InternetButton, FontIcon::EARTH_AMERICAS, !RecentOpen && g_Config.m_UiPage == PAGE_INTERNET, &Button, IGraphics::CORNER_NONE))
 	{
+		GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 		NewPage = PAGE_INTERNET;
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_InternetButton, &Button, Localize("Internet"));
 
 	TabBar.VSplitLeft(75.0f, &Button, &TabBar);
 	static CButtonContainer s_LanButton;
-	if(DoButton_MenuTab(&s_LanButton, FontIcon::NETWORK_WIRED, g_Config.m_UiPage == PAGE_LAN, &Button, IGraphics::CORNER_NONE))
+	if(DoButton_MenuTab(&s_LanButton, FontIcon::NETWORK_WIRED, !RecentOpen && g_Config.m_UiPage == PAGE_LAN, &Button, IGraphics::CORNER_NONE))
 	{
+		GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 		NewPage = PAGE_LAN;
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_LanButton, &Button, Localize("LAN"));
 
 	TabBar.VSplitLeft(75.0f, &Button, &TabBar);
 	static CButtonContainer s_FavoritesButton;
-	if(DoButton_MenuTab(&s_FavoritesButton, FontIcon::STAR, g_Config.m_UiPage == PAGE_FAVORITES, &Button, IGraphics::CORNER_NONE))
+	if(DoButton_MenuTab(&s_FavoritesButton, FontIcon::STAR, !RecentOpen && g_Config.m_UiPage == PAGE_FAVORITES, &Button, IGraphics::CORNER_NONE))
 	{
+		GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 		NewPage = PAGE_FAVORITES;
 	}
 	GameClient()->m_Tooltips.DoToolTip(&s_FavoritesButton, &Button, Localize("Favorites"));
@@ -1249,8 +1253,9 @@ void CMenus::RenderInGameNetwork(CUIRect MainView)
 	{
 		TabBar.VSplitLeft(75.0f, &Button, &TabBar);
 		const int Page = PAGE_FAVORITE_COMMUNITY_1 + FavoriteCommunityIndex;
-		if(DoButton_MenuTab(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], FontIcon::ELLIPSIS, g_Config.m_UiPage == Page, &Button, IGraphics::CORNER_NONE, nullptr, nullptr, nullptr, nullptr, 10.0f, m_CommunityIcons.Find(pCommunity->Id())))
+		if(DoButton_MenuTab(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], FontIcon::ELLIPSIS, !RecentOpen && g_Config.m_UiPage == Page, &Button, IGraphics::CORNER_NONE, nullptr, nullptr, nullptr, nullptr, 10.0f, m_CommunityIcons.Find(pCommunity->Id())))
 		{
+			GameClient()->m_JustClient.SetRecentServersTabOpen(false);
 			NewPage = Page;
 		}
 		GameClient()->m_Tooltips.DoToolTip(&s_aFavoriteCommunityButtons[FavoriteCommunityIndex], &Button, pCommunity->Name());
@@ -1258,6 +1263,18 @@ void CMenus::RenderInGameNetwork(CUIRect MainView)
 		++FavoriteCommunityIndex;
 		if(FavoriteCommunityIndex >= std::size(s_aFavoriteCommunityButtons))
 			break;
+	}
+
+	// JustClient (#31): permanent Recent Servers tab in In-Game Server Browser bar
+	if(TabBar.w >= 75.0f)
+	{
+		TabBar.VSplitLeft(75.0f, &Button, &TabBar);
+		static CButtonContainer s_RecentServersIngameBtn;
+		if(DoButton_MenuTab(&s_RecentServersIngameBtn, FontIcon::ARROW_ROTATE_LEFT, RecentOpen, &Button, IGraphics::CORNER_TR))
+		{
+			GameClient()->m_JustClient.SetRecentServersTabOpen(true);
+		}
+		GameClient()->m_Tooltips.DoToolTip(&s_RecentServersIngameBtn, &Button, "Recent Servers");
 	}
 
 	TextRender()->SetRenderFlags(0);

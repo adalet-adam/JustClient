@@ -84,6 +84,9 @@ class CChat : public CComponent
 		// bestclient
 		SChatMediaLine m_Media;
 		// bestclient
+		// JustClient
+		bool m_Pinned = false;
+		float m_BgWidth = 0.0f;
 	};
 
 	bool m_PrevScoreBoardShowed;

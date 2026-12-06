@@ -5711,6 +5711,13 @@ int main(int argc, const char **argv)
 	SDL_SetHint("SDL_TOUCH_MOUSE_EVENTS", "0");
 	SDL_SetHint("SDL_MOUSE_TOUCH_EVENTS", "0");
 
+	// JustClient: set OS window/app/audio identity cleanly for Alt-Tab & mixer
+#if defined(SDL_HINT_APP_NAME)
+	SDL_SetHint(SDL_HINT_APP_NAME, "JustClient");
+#endif
+#if defined(SDL_HINT_AUDIO_DEVICE_APP_NAME)
+	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "JustClient");
+#endif
 	// bestclient: bypass desktop compositor in fullscreen & enforce raw relative mouse input for minimal visual latency
 	SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "1");
 	SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "0");

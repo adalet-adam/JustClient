@@ -3630,7 +3630,7 @@ if(CLIENT)
 
   if(WIN32)
     set(VERSION_COMPANY "${CLIENT_EXECUTABLE} Team")
-    set(VERSION_PRODUCT_NAME "BestClient")
+    set(VERSION_PRODUCT_NAME "JustClient")
     configure_file("other/versioninfo/updater.versioninfo.rc.in" "updater.versioninfo.rc")
     configure_file("other/manifest/updater.manifest.in" "updater.manifest")
     if(NOT MINGW)

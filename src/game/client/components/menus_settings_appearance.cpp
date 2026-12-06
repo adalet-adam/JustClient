@@ -22,6 +22,7 @@
 #include <game/client/skin.h>
 #include <game/client/ui.h>
 #include <game/client/ui_listbox.h>
+#include <game/client/components/bestclient/settings_search.h>
 #include <game/client/ui_scrollregion.h>
 #include <game/localization.h>
 
@@ -40,6 +41,7 @@ void CMenus::RenderSettingsAppearance(CUIRect MainView)
 {
 	char aBuf[128];
 	static int s_CurTab = 0;
+	BestClientSettingsSearch::ConsumeAppearanceTab(s_CurTab);
 
 	CUIRect TabBar, LeftView, RightView, Button;
 
