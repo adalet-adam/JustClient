@@ -9,12 +9,14 @@
 #include <engine/shared/protocol.h>
 #include <game/client/component.h>
 #include <game/client/components/binds.h>
+#include <game/client/components/hud_layout.h>
 #include <game/client/lineinput.h>
 #include <game/client/ui_rect.h>
 #include <generated/protocol7.h>
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -186,6 +188,23 @@ public:
 	// Interactive Main Menu Friend Lobby Map
 	void RenderMenuFriendLobbyWorld(const CUIRect &FullScreen, const CUIRect &ArenaRect);
 	void RenderMenuFriendLobbyOverlay(const CUIRect &MainView);
+	bool IsMenuPortalPickerOpen() const { return m_MenuLobbyPortalPickerSlot >= 0; }
+
+	// Picture-in-Picture (PiP) Second Camera
+	void TogglePipCam();
+	void CyclePipTarget();
+	void SetPipTargetName(const char *pName);
+	bool IsInPipRender() const { return m_InPipRender; }
+	CUIRect GetPipHudEditorRect(HudLayout::EModule Module) const;
+
+	// Teleporter Exit Peek & Switch X-Ray
+	void SetSwitchXrayHold(bool Active) { m_SwitchXrayHold = Active; }
+
+	// Instant In-Game Slow-Mo Fail Replay PiP
+	void TriggerFailReplay(bool FromAutoFreeze = false);
+	void StopFailReplay();
+	void NotifyFailReplayFreeze();
+	bool IsFailReplayPlaying() const { return m_FailReplayPlaying; }
 
 private:
 	struct STrajSample
@@ -245,8 +264,12 @@ private:
 	void RenderFreezeTrajectory();
 	void RenderWorldFx();
 	void RenderBloomPass();
+	void RenderSwitchXrayWorld();
 	void RenderHdrPass();
 	void RenderLagDetector();
+	void RenderPipCamera();
+	void RenderTpPeekPip();
+	void RenderFailReplayPip();
 	void RenderAutoJoinBanner();
 	void RenderClipboardBanner();
 	void RenderPinnedMentions();
@@ -278,6 +301,21 @@ private:
 	void UpdateAutoJoin();
 	bool IsCurrentServerKoG() const;
 	void UpdateKogAutoLogin();
+
+	// Shared PiP viewport renderer & HUD-editor layout helpers (visuals/pip_camera.cpp)
+	CUIRect GetPipUiRect(HudLayout::EModule Module) const;
+	bool RenderMiniWorldViewport(const CUIRect &ViewRect, vec2 WorldCenter, float Zoom, bool RenderLiveEntities, float RoundingUi, const std::function<void(const CScreenRect &)> &WorldOverlayFn = nullptr);
+	void DrawPipSubjectLabel(const CUIRect &Outer, const char *pSubject, float Alpha, bool Alert = false);
+	void RenderPipHudEditorPreview(HudLayout::EModule Module, const char *pSubject);
+	void ResetPipState();
+
+	// Teleporter Exit Peek & Switch X-Ray helpers (visuals/tele_switch_xray.cpp)
+	void RebuildSwitchXrayCache();
+	void UpdateTeleSwitchState();
+
+	// Instant Fail Replay PiP helpers (gameplay/fail_replay_pip.cpp)
+	void ResetFailReplayBuffer();
+	void UpdateFailReplayRecorder();
 
 	// Procedural FX & crisp UI icon textures
 	IGraphics::CTextureHandle m_GlowTex;
@@ -445,6 +483,8 @@ private:
 		vec2 m_Vel = vec2(0.0f, 0.0f);
 		vec2 m_LookDir = vec2(1.0f, 0.0f);
 		bool m_Grounded = true;
+		bool m_HasAirJump = true;
+		float m_DropThroughTimer = 0.0f;
 		float m_WalkTime = 0.0f;
 		float m_StateTimer = 0.0f;
 		float m_JumpTimer = 0.0f;
@@ -452,11 +492,103 @@ private:
 		float m_WalkSpeed = 52.0f;
 		float m_HoverAmount = 0.0f;
 		uint32_t m_Seed = 1;
+		// Real DDNet hook parkour & buddy-hook state
+		int m_HookState = 0; // 0 = idle, 1 = extending, 2 = latched
+		vec2 m_HookPos = vec2(0.0f, 0.0f);
+		vec2 m_HookTarget = vec2(0.0f, 0.0f);
+		int m_HookTargetTee = -1;
+		float m_HookTimer = 0.0f;
+		float m_HookCooldown = 3.0f;
+		// Emoticon bubbles & temporary face expressions
+		int m_Emoticon = -1;
+		float m_EmoticonTimer = 0.0f;
+		float m_EmoteOverrideTimer = 0.0f;
+		int m_EmoteOverride = 0;
+		// Right-click playful call target
+		bool m_HasGoal = false;
+		vec2 m_GoalPos = vec2(0.0f, 0.0f);
+		float m_GoalTimer = 0.0f;
+		// Playful weapons & trick shots (#5)
+		int m_Weapon = -1; // -1 = none, WEAPON_HAMMER / WEAPON_GUN / WEAPON_GRENADE / WEAPON_LASER
+		float m_WeaponTimer = 0.0f;
+		float m_ShotCooldown = 5.0f;
+		float m_HammerSwing = 0.0f;
 	};
-	IGraphics::CTextureHandle m_MenuGrassMainTex;
-	IGraphics::CTextureHandle m_MenuGrassDoodadsTex;
-	bool m_MenuLobbyTexturesTried = false;
+	struct SMenuLobbyPuff
+	{
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_Vel = vec2(0.0f, 0.0f);
+		float m_Age = 0.0f;
+		float m_Life = 0.4f;
+		float m_StartR = 4.0f;
+		float m_EndR = 14.0f;
+		ColorRGBA m_Color = ColorRGBA(1.0f, 1.0f, 1.0f, 0.5f);
+		bool m_Ring = false;
+	};
+	struct SMenuLobbyMote
+	{
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_Vel = vec2(0.0f, 0.0f);
+		float m_Phase = 0.0f;
+		float m_Size = 2.5f;
+	};
+	struct SMenuLobbyShot
+	{
+		bool m_IsLaser = false;
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_To = vec2(0.0f, 0.0f);
+		vec2 m_Vel = vec2(0.0f, 0.0f);
+		float m_Age = 0.0f;
+		float m_Life = 0.5f;
+		ColorRGBA m_Color = ColorRGBA(0.45f, 0.85f, 1.0f, 1.0f);
+	};
+	struct SMenuLobbyPortal
+	{
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		float m_Charge = 0.0f;
+		bool m_Hovered = false;
+		bool m_HasServer = false;
+		char m_aAddress[128] = {};
+		char m_aCustomName[32] = {};
+		char m_aName[64] = {};
+		char m_aMap[MAX_MAP_LENGTH] = {};
+		int m_NumPlayers = 0;
+		int m_MaxPlayers = 0;
+		int m_Latency = 0;
+	};
+	enum
+	{
+		LOBBY_BIOME_GRASS = 0,
+		LOBBY_BIOME_WINTER = 1,
+		LOBBY_BIOME_JUNGLE = 2,
+		LOBBY_BIOME_DESERT = 3,
+		NUM_LOBBY_BIOMES = 4,
+	};
+	IGraphics::CTextureHandle m_aMenuBiomeMainTex[NUM_LOBBY_BIOMES];
+	IGraphics::CTextureHandle m_aMenuBiomeDoodadsTex[NUM_LOBBY_BIOMES];
+	bool m_aMenuBiomeTried[NUM_LOBBY_BIOMES] = {};
+	int m_MenuLobbyActiveBiome = LOBBY_BIOME_GRASS;
 	std::vector<SMenuLobbyTee> m_vMenuLobbyTees;
+	std::vector<SMenuLobbyPuff> m_vMenuLobbyPuffs;
+	std::vector<SMenuLobbyMote> m_vMenuLobbyMotes;
+	std::vector<SMenuLobbyShot> m_vMenuLobbyShots;
+	SMenuLobbyPortal m_aMenuPortals[2];
+	int m_MenuLobbyHoveredPortal = -1;
+	int m_MenuLobbyPortalPickerSlot = -1; // -1 = closed, 0 = Portal 1, 1 = Portal 2
+	CLineInputBuffered<32> m_MenuPortalNameInput;
+	int m_MenuLobbyLastPortalClickIdx = -1;
+	int64_t m_MenuLobbyLastPortalClickTime = 0;
+	float m_MenuLobbyPortalCooldown = 0.0f;
+	int64_t m_MenuLobbyLastRenderTime = 0;
+	float m_MenuLobbyArenaLeft = 0.0f;
+	bool m_MenuLobbyUserUsedControls = false;
+	float m_MenuLobbyHintAlpha = 0.78f;
+	vec2 m_MenuLobbySignPos = vec2(0.0f, 0.0f);
+	bool m_MenuLobbySignHovered = false;
+	bool m_MenuLobbySelfNearSign = false;
+	float m_MenuLobbySelfManualTimer = 0.0f;
+	bool m_MenuLobbySelfPrevJump = false;
+	bool m_MenuLobbySelfPrevRightClick = false;
 	int m_MenuLobbyOnlineCount = 0;
 	int m_MenuLobbyHoveredIdx = -1;
 	int64_t m_MenuLobbyLastSync = 0;
@@ -469,6 +601,97 @@ private:
 	float m_MenuLobbyRefreshSpin = 0.0f;
 	float m_MenuLobbyRefreshSpinTarget = 0.0f;
 	bool m_MenuLobbyWasRefreshing = false;
+
+	// Picture-in-Picture (PiP) Second Camera state
+	bool m_InPipRender = false;
+	float m_aPipCornerUsedY[4] = {};
+	int m_PipTrackedClientId = -1;
+	int m_PipCycleOffset = 0;
+	bool m_PipCamInit = false;
+	vec2 m_PipSmoothPos = vec2(0.0f, 0.0f);
+	float m_PipFadeAlpha = 0.0f;
+	float m_PipFreezePulse = 0.0f;
+	bool m_PipPrevTargetFrozen = false;
+
+	// Teleporter Exit Peek & Switch-to-Door X-Ray state
+	struct SSwitchCluster
+	{
+		vec2 m_Center = vec2(0.0f, 0.0f);
+		vec2 m_Min = vec2(0.0f, 0.0f);
+		vec2 m_Max = vec2(0.0f, 0.0f);
+		int m_Number = 0;
+		int m_Type = 0; // trigger type or first target type
+		int m_Delay = 0;
+		bool m_IsTrigger = false;
+		int m_TileCount = 0;
+	};
+	struct SSwitchChannel
+	{
+		int m_Number = 0;
+		std::vector<SSwitchCluster> m_vTriggers;
+		std::vector<SSwitchCluster> m_vTargets;
+	};
+	std::vector<SSwitchChannel> m_vSwitchChannels;
+	bool m_SwitchXrayHold = false;
+	int m_ActiveTpNum = 0;
+	int m_ActiveTpTileType = 0;
+	bool m_ActiveTpIsCheck = false;
+	vec2 m_ActiveTpInPos = vec2(0.0f, 0.0f);
+	std::vector<vec2> m_vActiveTpOuts;
+	int m_ActiveTpOutIndex = 0;
+	float m_TpPeekAlpha = 0.0f;
+	vec2 m_TpPeekSmoothPos = vec2(0.0f, 0.0f);
+	bool m_TpPeekPosInit = false;
+	bool m_TpExitHasFreezeNear = false;
+	int m_LastTeleCheckpoint = 0;
+
+	// Instant In-Game Slow-Mo Fail Replay PiP state
+	struct SReplayTee
+	{
+		int m_ClientId = -1;
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_Vel = vec2(0.0f, 0.0f);
+		vec2 m_AimDir = vec2(1.0f, 0.0f);
+		int m_Weapon = 0;
+		int m_Emote = 0;
+		int m_HookState = 0;
+		vec2 m_HookPos = vec2(0.0f, 0.0f);
+		int m_HookedPlayer = -1;
+		bool m_Frozen = false;
+		bool m_Grounded = false;
+		bool m_IsLocal = false;
+	};
+	struct SReplayProj
+	{
+		bool m_IsLaser = false;
+		int m_Type = 0;
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_To = vec2(0.0f, 0.0f);
+	};
+	struct SReplayFrame
+	{
+		int m_Tick = 0;
+		double m_CaptureTimeSec = 0.0;
+		int m_LocalClientId = -1;
+		vec2 m_FocusPos = vec2(0.0f, 0.0f);
+		bool m_LocalFrozen = false;
+		std::vector<SReplayTee> m_vTees;
+		std::vector<SReplayProj> m_vProjs;
+	};
+	static constexpr int FAIL_REPLAY_RING_CAP = 360; // ~7 seconds at 50 Hz
+	std::vector<SReplayFrame> m_vReplayRing;
+	int m_ReplayRingHead = 0;
+	int m_ReplayRingCount = 0;
+	int m_ReplayLastRecordTick = -1;
+	int m_ReplayPendingAutoFrames = 0; // capture ~12 post-freeze ticks (~0.24s) before launching auto replay
+	std::vector<SReplayFrame> m_vReplayClip;
+	int m_ReplayTriggerFrameIdx = -1;
+	bool m_FailReplayPlaying = false;
+	double m_FailReplayTimeSec = 0.0;
+	int64_t m_FailReplayLastWallTime = 0;
+	float m_FailReplayCursor = 0.0f; // interpolated float frame index for trail/animations
+	float m_FailReplayHoldEnd = 0.0f;
+	float m_FailReplayAlpha = 0.0f;
 };
 
 #endif

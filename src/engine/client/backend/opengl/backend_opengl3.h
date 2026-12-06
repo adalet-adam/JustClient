@@ -134,6 +134,7 @@ protected:
 	void Cmd_RenderTex3D(const CCommandBuffer::SCommand_RenderTex3D *pCommand) override;
 	// bestclient
 	void Cmd_BeforeSwap() override;
+	void Cmd_PipRoundedEnd(const CCommandBuffer::SCommand_PipRounded *pCommand) override;
 	// bestclient
 
 	void Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand) override;

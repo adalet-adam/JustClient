@@ -139,6 +139,7 @@ void CJustClient::UpdateFreezeAndSession()
 			if(IsFrozen && !m_WasFrozenPractice)
 			{
 				m_Session.m_Freezes++;
+				NotifyFailReplayFreeze();
 				if(g_Config.m_JcFreezeTrajectory && m_vTrajRing.size() >= 2)
 				{
 					m_vFrozenTraj = m_vTrajRing;
@@ -190,6 +191,7 @@ void CJustClient::UpdateFreezeAndSession()
 		if(IsFrozen && !m_WasFrozenNormal)
 		{
 			m_Session.m_Freezes++;
+			NotifyFailReplayFreeze();
 			if(g_Config.m_JcFreezeTrajectory && m_vTrajRing.size() >= 2)
 			{
 				m_vFrozenTraj = m_vTrajRing;

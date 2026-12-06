@@ -64,6 +64,36 @@ void CJustClient::OnConsoleInit()
 	Console()->Register("jc_heatmap_clear", "", CFGFLAG_CLIENT, ConHeatmapClear, this, "Clear freeze heatmap points for current map");
 	Console()->Register("jc_note", "s[player] ?r[note]", CFGFLAG_CLIENT, ConNote, this, "Set or clear a personal note for a player (omit note to clear)");
 	Console()->Register("jc_palette", "", CFGFLAG_CLIENT, ConPalette, this, "Toggle the JustClient Command Palette (Ctrl+K)");
+	Console()->Register("jc_pip_toggle", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
+		static_cast<CJustClient *>(pUserData)->TogglePipCam();
+	}, this, "Toggle Picture-in-Picture second camera");
+	Console()->Register("jc_pip_cycle", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
+		static_cast<CJustClient *>(pUserData)->CyclePipTarget();
+	}, this, "Cycle Picture-in-Picture camera target");
+	Console()->Register("jc_pip_target", "?r[name]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
+		static_cast<CJustClient *>(pUserData)->SetPipTargetName(pResult->NumArguments() > 0 ? pResult->GetString(0) : "");
+	}, this, "Lock PiP camera onto a specific player by name (empty = auto)");
+	Console()->Register("jc_fail_replay", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
+		static_cast<CJustClient *>(pUserData)->TriggerFailReplay(false);
+	}, this, "Play last few seconds in slow-motion inside the in-game Fail Replay PiP");
+	Console()->Register("jc_fail_replay_stop", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
+		static_cast<CJustClient *>(pUserData)->StopFailReplay();
+	}, this, "Dismiss active in-game Fail Replay PiP");
+	Console()->Register("+jc_switch_xray", "", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
+		static_cast<CJustClient *>(pUserData)->SetSwitchXrayHold(pResult->GetInteger(0) != 0);
+	}, this, "Hold to reveal all switch-to-door X-Ray connections on screen");
+	Console()->Register("jc_pip_editor", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pUserData) {
+		auto *pSelf = static_cast<CJustClient *>(pUserData);
+		if(pSelf->Client()->State() == IClient::STATE_ONLINE || pSelf->Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		{
+			pSelf->GameClient()->m_Menus.SetActive(false);
+			pSelf->GameClient()->m_HudEditor.Activate();
+		}
+		else
+		{
+			pSelf->ShowToast("HUD Editor", "Join a server or demo first to drag PiP positions", nullptr, false, 3.0f);
+		}
+	}, this, "Open HUD Editor to drag and resize all PiP windows");
 	Console()->Register("jc_tab", "i[tab]", CFGFLAG_CLIENT, [](IConsole::IResult *pResult, void *pUserData) {
 		auto *pSelf = static_cast<CJustClient *>(pUserData);
 		BestClientSettingsSearch::CloseSearchTab();
@@ -105,10 +135,15 @@ void CJustClient::OnReset()
 	m_FxHasPrevLocal = false;
 	m_ShakeTrauma = 0.0f;
 	m_ShakePhase = 0.0f;
+	ResetPipState();
+	ResetFailReplayBuffer();
 }
 
 void CJustClient::OnMapLoad()
 {
+	RebuildSwitchXrayCache();
+	ResetFailReplayBuffer();
+	m_LastTeleCheckpoint = 0;
 	const char *pMap = GameClient()->Map()->BaseName();
 	if(pMap && pMap[0] != '\0')
 	{
@@ -173,10 +208,13 @@ void CJustClient::OnShutdown()
 		Graphics()->UnloadTexture(&m_MenuDotTex);
 	if(m_MenuRefreshTex.IsValid())
 		Graphics()->UnloadTexture(&m_MenuRefreshTex);
-	if(m_MenuGrassMainTex.IsValid())
-		Graphics()->UnloadTexture(&m_MenuGrassMainTex);
-	if(m_MenuGrassDoodadsTex.IsValid())
-		Graphics()->UnloadTexture(&m_MenuGrassDoodadsTex);
+	for(int b = 0; b < NUM_LOBBY_BIOMES; ++b)
+	{
+		if(m_aMenuBiomeMainTex[b].IsValid())
+			Graphics()->UnloadTexture(&m_aMenuBiomeMainTex[b]);
+		if(m_aMenuBiomeDoodadsTex[b].IsValid())
+			Graphics()->UnloadTexture(&m_aMenuBiomeDoodadsTex[b]);
+	}
 	for(auto &Clip : m_vClips)
 	{
 		if(Clip.m_ThumbTex.IsValid())
@@ -196,6 +234,8 @@ void CJustClient::OnUpdate()
 {
 	UpdateFreezeAndSession();
 	UpdateWorldFx();
+	UpdateTeleSwitchState();
+	UpdateFailReplayRecorder();
 	UpdateAutoJoin();
 	UpdateKogAutoLogin();
 	UpdateClipboardConnect();
@@ -220,6 +260,7 @@ void CJustClient::RenderWorldEffects()
 	const CScreenRect PrevScreen = Graphics()->GetScreen();
 	RenderFreezeHeatmap();
 	RenderFreezeTrajectory();
+	RenderSwitchXrayWorld();
 	RenderWorldFx();
 	RenderBloomPass();
 	Graphics()->MapScreen(PrevScreen);
@@ -229,8 +270,13 @@ void CJustClient::RenderHudOverlays()
 {
 	// Called right BEFORE CMenus::OnRender() so HUD widgets stay BEHIND menus/settings!
 	Ui()->MapScreen();
+	for(float &Y : m_aPipCornerUsedY)
+		Y = 0.0f;
 	RenderLagDetector();
 	RenderSessionHud();
+	RenderPipCamera();
+	RenderTpPeekPip();
+	RenderFailReplayPip();
 }
 
 void CJustClient::RenderMenuOverlays()

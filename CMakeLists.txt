@@ -3088,10 +3088,13 @@ if(CLIENT)
     components/justclient/visuals/world_fx.cpp
     components/justclient/visuals/freeze_trajectory.cpp
     components/justclient/visuals/freeze_heatmap.cpp
+    components/justclient/visuals/pip_camera.cpp
+    components/justclient/visuals/tele_switch_xray.cpp
     components/justclient/gameplay/session_telemetry.cpp
     components/justclient/gameplay/kog_autologin.cpp
     components/justclient/gameplay/clips.cpp
     components/justclient/gameplay/auto_join.cpp
+    components/justclient/gameplay/fail_replay_pip.cpp
     components/justclient/servers/server_history.cpp
     components/justclient/servers/favorite_folders.cpp
     components/justclient/servers/clipboard_connect.cpp

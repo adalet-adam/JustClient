@@ -48,6 +48,9 @@ static const SModuleLayout gs_aModuleLayouts[MODULE_COUNT] = {
 	{484.0f, 172.0f, 100, 0, true, true, 0x66000000U, 100},
 	{250.0f, 258.0f, 100, 0, true, true, 0x66000000U, 100},
 	{200.0f, 168.0f, 100, 0, true, true, 0xE6000033U, 100},
+	{372.0f, 24.0f, 100, 0, true, false, 0x66000000U, 100},
+	{386.0f, 114.0f, 100, 0, true, false, 0x66000000U, 100},
+	{360.0f, 200.0f, 100, 0, true, false, 0x66000000U, 100},
 };
 
 static const char *gs_apModuleIds[MODULE_COUNT] = {
@@ -75,6 +78,9 @@ static const char *gs_apModuleIds[MODULE_COUNT] = {
 	"dummy_actions",
 	"swap_timer",
 	"edge_info",
+	"jc_pip_camera",
+	"jc_tp_peek",
+	"jc_fail_replay",
 };
 
 static const char *gs_apModuleNames[MODULE_COUNT] = {
@@ -102,6 +108,9 @@ static const char *gs_apModuleNames[MODULE_COUNT] = {
 	"Dummy Actions",
 	"Swap timer",
 	"Edge Info",
+	"PiP Camera",
+	"TP Peek",
+	"Fail Replay",
 };
 
 static SModuleLayout gs_aRuntimeModuleLayouts[MODULE_COUNT];
@@ -491,6 +500,9 @@ bool IsEditorModule(EModule Module)
 	case MODULE_FINISH_PREDICTION:
 	case MODULE_KEYSTROKES_KEYBOARD:
 	case MODULE_KEYSTROKES_MOUSE:
+	case MODULE_PIP_CAMERA:
+	case MODULE_TP_PEEK:
+	case MODULE_FAIL_REPLAY:
 	// bestclient
 		return true;
 	default:

@@ -82,6 +82,9 @@ protected:
 	TWGLuint m_LastSampler0 = 0;
 	TWGLuint m_LastTex2DSlot1 = 0;
 	TWGLuint m_LastSampler1 = 0;
+	TWGLuint m_PipBgTex = 0;
+	int m_PipBgTexW = 0;
+	int m_PipBgTexH = 0;
 
 	int m_OpenGLTextureLodBIAS;
 
@@ -120,6 +123,8 @@ protected:
 	virtual void Cmd_Screenshot(const CCommandBuffer::SCommand_TrySwapAndScreenshot *pCommand);
 
 	virtual void Cmd_Update_Viewport(const CCommandBuffer::SCommand_Update_Viewport *pCommand);
+	virtual void Cmd_PipRoundedBegin(const CCommandBuffer::SCommand_PipRounded *pCommand);
+	virtual void Cmd_PipRoundedEnd(const CCommandBuffer::SCommand_PipRounded *pCommand);
 
 	virtual void Cmd_CreateBufferObject(const CCommandBuffer::SCommand_CreateBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_CreateBufferObject"); }
 	virtual void Cmd_RecreateBufferObject(const CCommandBuffer::SCommand_RecreateBufferObject *pCommand) { dbg_assert_failed("Call of unsupported Cmd_RecreateBufferObject"); }

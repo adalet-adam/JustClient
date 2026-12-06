@@ -687,6 +687,8 @@ public:
 	virtual void SetScreenAspectOverrideEnabled(bool Enabled) = 0;
 	virtual void PushPreviewViewport(int X, int Y, int W, int H) = 0;
 	virtual void PopPreviewViewport() = 0;
+	virtual void BeginRoundedPip(int X, int Y, int W, int H, float RadiusPx) {}
+	virtual void EndRoundedPip() {}
 	// bestclient
 	virtual bool SupportsHudCache() const { return false; }
 	virtual void HudCacheBegin() {}

@@ -1135,6 +1135,22 @@ private:
 	bool m_HudCacheValid = false;
 	bool m_InHudCachePass = false;
 
+	// Rounded Picture-in-Picture offscreen resources (pool of 4 so multiple PiPs per frame never alias)
+	static constexpr size_t MAX_PIP_SLOTS = 4;
+	struct SPipTargetSlot
+	{
+		VkImage m_Image = VK_NULL_HANDLE;
+		VkImageView m_ImgView = VK_NULL_HANDLE;
+		SMemoryImageBlock<IMAGE_BUFFER_CACHE_ID> m_ImgMem;
+		VkFramebuffer m_Framebuffer = VK_NULL_HANDLE;
+		SDeviceDescriptorSet m_DescriptorSet{};
+	};
+	SPipTargetSlot m_aPipSlots[MAX_PIP_SLOTS];
+	size_t m_CurPipSlot = 0;
+	size_t m_ActivePipSlot = 0;
+	bool m_InPipPass = false;
+	bool m_ForceInlineRestOfFrame = false;
+
 	VkSurfaceFormatKHR m_VKSurfFormat;
 
 	SDeviceDescriptorPools m_StandardTextureDescrPool;
@@ -1451,6 +1467,8 @@ protected:
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_HUD_CACHE_BEGIN)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_HudCacheBegin(); }};
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_HUD_CACHE_END)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_HudCacheEnd(); }};
 		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_HUD_CACHE_COMPOSITE)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_HudCacheComposite(); }};
+		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_PIP_ROUNDED_BEGIN)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_PipRoundedBegin(static_cast<const CCommandBuffer::SCommand_PipRounded *>(pBaseCommand)); }};
+		m_aCommandCallbacks[CommandBufferCMDOff(CCommandBuffer::CMD_PIP_ROUNDED_END)] = {false, [](SRenderCommandExecuteBuffer &ExecBuffer, const CCommandBuffer::SCommand *pBaseCommand) {}, [this](const CCommandBuffer::SCommand *pBaseCommand, SRenderCommandExecuteBuffer &ExecBuffer) { return Cmd_PipRoundedEnd(static_cast<const CCommandBuffer::SCommand_PipRounded *>(pBaseCommand)); }};
 
 		for(auto &Callback : m_aCommandCallbacks)
 		{
@@ -2399,7 +2417,8 @@ protected:
 
 	[[nodiscard]] bool WaitFrame()
 	{
-		FinishRenderThreads();
+		if(!m_ForceInlineRestOfFrame)
+			FinishRenderThreads();
 		m_LastCommandsInPipeThreadIndex = 0;
 
 		UploadNonFlushedBuffers<true>();
@@ -2407,7 +2426,7 @@ protected:
 		auto &CommandBuffer = GetMainGraphicCommandBuffer();
 
 		// render threads
-		if(m_ThreadCount > 1)
+		if(m_ThreadCount > 1 && !m_ForceInlineRestOfFrame)
 		{
 			size_t ThreadedCommandsUsedCount = 0;
 			size_t RenderThreadCount = m_ThreadCount - 1;
@@ -2690,6 +2709,9 @@ protected:
 
 		vkCmdBeginRenderPass(CommandBuffer, &RenderPassInfo, m_ThreadCount > 1 ? VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS : VK_SUBPASS_CONTENTS_INLINE);
 		m_InHudCachePass = false;
+		m_InPipPass = false;
+		m_ForceInlineRestOfFrame = false;
+		m_CurPipSlot = 0;
 
 		for(auto &LastPipe : m_vLastPipeline)
 			LastPipe = VK_NULL_HANDLE;
@@ -5114,6 +5136,55 @@ public:
 			DescriptorWrite.descriptorCount = 1;
 			DescriptorWrite.pImageInfo = &ImageInfo;
 			vkUpdateDescriptorSets(m_VKDevice, 1, &DescriptorWrite, 0, nullptr);
+
+			// Dedicated offscreen image/framebuffer pool for borderless rounded PiP
+			m_InPipPass = false;
+			m_ForceInlineRestOfFrame = false;
+			m_CurPipSlot = 0;
+			for(size_t s = 0; s < MAX_PIP_SLOTS; ++s)
+			{
+				SPipTargetSlot &Slot = m_aPipSlots[s];
+				if(!CreateImage(Width, Height, 1, 1, m_VKSurfFormat.format, VK_IMAGE_TILING_OPTIMAL, Slot.m_Image, Slot.m_ImgMem, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT))
+					return false;
+				Slot.m_ImgView = CreateImageView(Slot.m_Image, m_VKSurfFormat.format, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+
+				VkFramebufferCreateInfo PipFbInfo{};
+				PipFbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+				PipFbInfo.renderPass = m_VKHudRenderPass;
+				PipFbInfo.attachmentCount = 1;
+				PipFbInfo.pAttachments = &Slot.m_ImgView;
+				PipFbInfo.width = Width;
+				PipFbInfo.height = Height;
+				PipFbInfo.layers = 1;
+				if(vkCreateFramebuffer(m_VKDevice, &PipFbInfo, nullptr, &Slot.m_Framebuffer) != VK_SUCCESS)
+					return false;
+
+				VkDescriptorPool PipPool;
+				if(!GetDescriptorPoolForAlloc(PipPool, m_StandardTextureDescrPool, &Slot.m_DescriptorSet, 1))
+					return false;
+				VkDescriptorSetAllocateInfo PipAllocInfo{};
+				PipAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+				PipAllocInfo.descriptorPool = PipPool;
+				PipAllocInfo.descriptorSetCount = 1;
+				PipAllocInfo.pSetLayouts = &m_StandardTexturedDescriptorSetLayout;
+				if(vkAllocateDescriptorSets(m_VKDevice, &PipAllocInfo, &Slot.m_DescriptorSet.m_Descriptor) != VK_SUCCESS)
+					return false;
+
+				VkDescriptorImageInfo PipImgInfo{};
+				PipImgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				PipImgInfo.imageView = Slot.m_ImgView;
+				PipImgInfo.sampler = GetTextureSampler(SUPPORTED_SAMPLER_TYPE_CLAMP_TO_EDGE);
+
+				VkWriteDescriptorSet PipWrite{};
+				PipWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				PipWrite.dstSet = Slot.m_DescriptorSet.m_Descriptor;
+				PipWrite.dstBinding = 0;
+				PipWrite.dstArrayElement = 0;
+				PipWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+				PipWrite.descriptorCount = 1;
+				PipWrite.pImageInfo = &PipImgInfo;
+				vkUpdateDescriptorSets(m_VKDevice, 1, &PipWrite, 0, nullptr);
+			}
 		}
 		return true;
 	}
@@ -5164,6 +5235,38 @@ public:
 			FreeImageMemBlock(m_HudCacheImgMem);
 			m_HudCacheImgMem = {};
 		}
+		for(size_t s = 0; s < MAX_PIP_SLOTS; ++s)
+		{
+			SPipTargetSlot &Slot = m_aPipSlots[s];
+			if(Slot.m_DescriptorSet.m_Descriptor != VK_NULL_HANDLE)
+			{
+				FreeDescriptorSetFromPool(Slot.m_DescriptorSet);
+				Slot.m_DescriptorSet = {};
+			}
+			if(Slot.m_Framebuffer != VK_NULL_HANDLE)
+			{
+				vkDestroyFramebuffer(m_VKDevice, Slot.m_Framebuffer, nullptr);
+				Slot.m_Framebuffer = VK_NULL_HANDLE;
+			}
+			if(Slot.m_ImgView != VK_NULL_HANDLE)
+			{
+				vkDestroyImageView(m_VKDevice, Slot.m_ImgView, nullptr);
+				Slot.m_ImgView = VK_NULL_HANDLE;
+			}
+			if(Slot.m_Image != VK_NULL_HANDLE)
+			{
+				vkDestroyImage(m_VKDevice, Slot.m_Image, nullptr);
+				Slot.m_Image = VK_NULL_HANDLE;
+			}
+			if(Slot.m_ImgMem.m_BufferMem.m_Mem != VK_NULL_HANDLE)
+			{
+				FreeImageMemBlock(Slot.m_ImgMem);
+				Slot.m_ImgMem = {};
+			}
+		}
+		m_InPipPass = false;
+		m_ForceInlineRestOfFrame = false;
+		m_CurPipSlot = 0;
 		m_HudCacheValid = false;
 		m_InHudCachePass = false;
 	}
@@ -5360,6 +5463,167 @@ public:
 		if(m_RenderingPaused || m_InHudCachePass || HasMultiSampling() || m_ThreadCount > 1)
 			return true;
 		return CompositeHudCache(GetMainGraphicCommandBuffer());
+	}
+
+	[[nodiscard]] bool Cmd_PipRoundedBegin(const CCommandBuffer::SCommand_PipRounded *pCommand)
+	{
+		(void)pCommand;
+		if(m_RenderingPaused || HasMultiSampling() || m_InHudCachePass || m_InPipPass || m_HudCompositePipeline == VK_NULL_HANDLE)
+			return true;
+		if(m_CurPipSlot >= MAX_PIP_SLOTS || m_aPipSlots[m_CurPipSlot].m_Framebuffer == VK_NULL_HANDLE)
+			return true;
+
+		auto &CommandBuffer = GetMainGraphicCommandBuffer();
+		if(m_ThreadCount > 1 && !m_ForceInlineRestOfFrame)
+		{
+			FinishRenderThreads();
+			size_t ThreadedCommandsUsedCount = 0;
+			const size_t RenderThreadCount = m_ThreadCount - 1;
+			for(size_t i = 0; i < RenderThreadCount; ++i)
+			{
+				if(m_vvUsedThreadDrawCommandBuffer[i + 1][m_CurImageIndex])
+				{
+					m_vHelperThreadDrawCommandBuffers[ThreadedCommandsUsedCount++] = m_vvThreadDrawCommandBuffers[i + 1][m_CurImageIndex];
+					m_vvUsedThreadDrawCommandBuffer[i + 1][m_CurImageIndex] = false;
+				}
+			}
+			if(ThreadedCommandsUsedCount > 0)
+			{
+				vkCmdExecuteCommands(CommandBuffer, ThreadedCommandsUsedCount, m_vHelperThreadDrawCommandBuffers.data());
+			}
+			if(m_vvUsedThreadDrawCommandBuffer[0][m_CurImageIndex])
+			{
+				auto &MainSec = m_vvThreadDrawCommandBuffers[0][m_CurImageIndex];
+				vkEndCommandBuffer(MainSec);
+				vkCmdExecuteCommands(CommandBuffer, 1, &MainSec);
+				m_vvUsedThreadDrawCommandBuffer[0][m_CurImageIndex] = false;
+			}
+			m_ForceInlineRestOfFrame = true;
+		}
+
+		m_ActivePipSlot = m_CurPipSlot++;
+		vkCmdEndRenderPass(CommandBuffer);
+
+		VkRenderPassBeginInfo PipPassInfo{};
+		PipPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+		PipPassInfo.renderPass = m_VKHudRenderPass;
+		PipPassInfo.framebuffer = m_aPipSlots[m_ActivePipSlot].m_Framebuffer;
+		PipPassInfo.renderArea.offset = {0, 0};
+		PipPassInfo.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+
+		VkClearValue TransparentClear = {{{0.0f, 0.0f, 0.0f, 0.0f}}};
+		PipPassInfo.clearValueCount = 1;
+		PipPassInfo.pClearValues = &TransparentClear;
+
+		vkCmdBeginRenderPass(CommandBuffer, &PipPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+		m_InPipPass = true;
+		ResetThreadStateCache(MAIN_THREAD_INDEX);
+		return true;
+	}
+
+	[[nodiscard]] bool Cmd_PipRoundedEnd(const CCommandBuffer::SCommand_PipRounded *pCommand)
+	{
+		if(m_RenderingPaused || !m_InPipPass)
+			return true;
+
+		auto &CommandBuffer = GetMainGraphicCommandBuffer();
+		vkCmdEndRenderPass(CommandBuffer);
+		m_InPipPass = false;
+
+		VkRenderPassBeginInfo ResumePassInfo{};
+		ResumePassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+		ResumePassInfo.renderPass = m_CurFrameIsOffscreen ? m_VKOffscreenResumeRenderPass : m_VKResumeRenderPass;
+		ResumePassInfo.framebuffer = m_CurFrameIsOffscreen ? m_vOffscreenFramebufferList[m_CurImageIndex] : m_vFramebufferList[m_CurImageIndex];
+		ResumePassInfo.renderArea.offset = {0, 0};
+		ResumePassInfo.renderArea.extent = m_VKSwapImgAndViewportExtent.m_SwapImageViewport;
+		ResumePassInfo.clearValueCount = 0;
+		ResumePassInfo.pClearValues = nullptr;
+
+		vkCmdBeginRenderPass(CommandBuffer, &ResumePassInfo, VK_SUBPASS_CONTENTS_INLINE);
+		ResetThreadStateCache(MAIN_THREAD_INDEX);
+
+		const SPipTargetSlot &Slot = m_aPipSlots[m_ActivePipSlot];
+		if(m_HudCompositePipeline == VK_NULL_HANDLE || Slot.m_DescriptorSet.m_Descriptor == VK_NULL_HANDLE)
+			return true;
+
+		auto Viewport = m_VKSwapImgAndViewportExtent.GetPresentedImageViewport();
+		const float Vw = (float)Viewport.width;
+		const float Vh = (float)Viewport.height;
+		const float X = (float)pCommand->m_X;
+		const float Y = (float)pCommand->m_Y;
+		const float W = (float)pCommand->m_Width;
+		const float H = (float)pCommand->m_Height;
+		const float R = std::clamp(pCommand->m_Radius, 0.0f, std::min(W * 0.5f, H * 0.5f));
+		if(Vw <= 0.0f || Vh <= 0.0f || W <= 0.0f || H <= 0.0f)
+			return true;
+
+		// Build smooth rounded-rectangle perimeter points (12 segments per corner)
+		constexpr int Segs = 12;
+		std::vector<vec2> vPerim;
+		vPerim.reserve((Segs + 1) * 4);
+		auto AddArc = [&](float Cx, float Cy, float StartA, float EndA) {
+			for(int i = 0; i <= Segs; ++i)
+			{
+				const float A = StartA + (EndA - StartA) * (i / (float)Segs);
+				vPerim.emplace_back(Cx + std::cos(A) * R, Cy + std::sin(A) * R);
+			}
+		};
+		AddArc(X + W - R, Y + R, -pi * 0.5f, 0.0f);
+		AddArc(X + W - R, Y + H - R, 0.0f, pi * 0.5f);
+		AddArc(X + R, Y + H - R, pi * 0.5f, pi);
+		AddArc(X + R, Y + R, pi, pi * 1.5f);
+
+		const vec2 Center(X + W * 0.5f, Y + H * 0.5f);
+		const size_t NumQuads = vPerim.size();
+		std::vector<CCommandBuffer::SVertex> vVerts(NumQuads * 4);
+		auto MakeVert = [&](vec2 Pt) {
+			CCommandBuffer::SVertex V{};
+			V.m_Pos = Pt;
+			V.m_Tex = vec2(Pt.x / Vw, Pt.y / Vh);
+			V.m_Color = {255, 255, 255, 255};
+			return V;
+		};
+		for(size_t i = 0; i < NumQuads; ++i)
+		{
+			const vec2 P0 = vPerim[i];
+			const vec2 P1 = vPerim[(i + 1) % NumQuads];
+			vVerts[i * 4 + 0] = MakeVert(Center);
+			vVerts[i * 4 + 1] = MakeVert(P0);
+			vVerts[i * 4 + 2] = MakeVert(P1);
+			vVerts[i * 4 + 3] = MakeVert(P1);
+		}
+
+		VkBuffer VKBuffer;
+		SDeviceMemoryBlock VKBufferMem;
+		size_t BufferOff = 0;
+		const size_t ByteSize = sizeof(CCommandBuffer::SVertex) * vVerts.size();
+		if(!CreateStreamVertexBuffer(MAIN_THREAD_INDEX, VKBuffer, VKBufferMem, BufferOff, vVerts.data(), ByteSize))
+			return false;
+		if(!VKBufferMem.m_IsHostCoherent && !FlushManualVertexBufferRange(VKBufferMem, BufferOff, ByteSize))
+			return false;
+
+		CCommandBuffer::SState State{};
+		State.m_BlendMode = EBlendMode::ALPHA;
+		State.m_WrapMode = EWrapMode::CLAMP;
+		State.m_Texture = 0;
+		State.m_ScreenTL = vec2(0.0f, 0.0f);
+		State.m_ScreenBR = vec2(Vw, Vh);
+		State.m_ClipEnable = false;
+
+		if(m_vLastPipeline[MAIN_THREAD_INDEX] != m_HudCompositePipeline)
+		{
+			vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_HudCompositePipeline);
+			m_vLastPipeline[MAIN_THREAD_INDEX] = m_HudCompositePipeline;
+		}
+		BindVertexBufferCached(MAIN_THREAD_INDEX, CommandBuffer, VKBuffer, (VkDeviceSize)BufferOff);
+		BindIndexBufferCached(MAIN_THREAD_INDEX, CommandBuffer, m_IndexBuffer);
+		BindDescriptorSet0Cached(MAIN_THREAD_INDEX, CommandBuffer, m_HudCompositePipeLayout, Slot.m_DescriptorSet.m_Descriptor);
+
+		std::array<float, 4 * 2> aMatrix;
+		GetStateMatrix(State, aMatrix);
+		vkCmdPushConstants(CommandBuffer, m_HudCompositePipeLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(SUniformGPos), aMatrix.data());
+		vkCmdDrawIndexed(CommandBuffer, (uint32_t)(NumQuads * 6), 1, 0, 0, 0);
+		return true;
 	}
 
 	[[nodiscard]] bool CreateFramebuffers()
@@ -7218,7 +7482,7 @@ public:
 
 	[[nodiscard]] bool GetGraphicCommandBuffer(VkCommandBuffer *&pDrawCommandBuffer, size_t RenderThreadIndex)
 	{
-		if(m_ThreadCount < 2)
+		if(m_ThreadCount < 2 || m_InPipPass || m_ForceInlineRestOfFrame)
 		{
 			pDrawCommandBuffer = &m_vMainDrawCommandBuffers[m_CurImageIndex];
 			return true;
@@ -7450,7 +7714,7 @@ public:
 			bool CanStartThread = false;
 			if(CallbackObj.m_IsRenderCommand)
 			{
-				if(m_ThreadCount > 1)
+				if(m_ThreadCount > 1 && !m_InPipPass && !m_ForceInlineRestOfFrame)
 				{
 					bool ForceSingleThread = m_LastCommandsInPipeThreadIndex == std::numeric_limits<decltype(m_LastCommandsInPipeThreadIndex)>::max();
 

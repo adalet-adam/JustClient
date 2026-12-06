@@ -181,6 +181,10 @@ public:
 		CMD_HUD_CACHE_END,
 		CMD_HUD_CACHE_COMPOSITE,
 
+		// Rounded Picture-in-Picture mask (OpenGL + Vulkan)
+		CMD_PIP_ROUNDED_BEGIN,
+		CMD_PIP_ROUNDED_END,
+
 		CMD_COUNT,
 	};
 
@@ -538,6 +542,20 @@ public:
 		int m_DrawableWidth;
 		int m_DrawableHeight;
 		bool m_ByResize; // resized by an resize event.. a hint to make clear that the viewport update can be deferred if wanted
+	};
+
+	struct SCommand_PipRounded : public SCommand
+	{
+		SCommand_PipRounded(int Type) :
+			SCommand(Type) {}
+
+		int m_X;
+		int m_Y;
+		int m_Width;
+		int m_Height;
+		int m_DrawableWidth;
+		int m_DrawableHeight;
+		float m_Radius;
 	};
 
 	struct SCommand_Texture_Create : public SCommand
@@ -1329,6 +1347,8 @@ public:
 	void SetScreenAspectOverrideEnabled(bool Enabled) override;
 	void PushPreviewViewport(int X, int Y, int W, int H) override;
 	void PopPreviewViewport() override;
+	void BeginRoundedPip(int X, int Y, int W, int H, float RadiusPx) override;
+	void EndRoundedPip() override;
 	bool SupportsHudCache() const override { return m_pBackend && m_pBackend->SupportsHudCache(); }
 	void HudCacheBegin() override;
 	void HudCacheEnd() override;
@@ -1338,6 +1358,12 @@ private:
 	bool m_PreviewViewportPushed = false;
 	float m_PreviewSavedAspectOverride = 0.0f;
 	bool m_PreviewSavedAspectOverrideEnabled = false;
+	bool m_RoundedPipActive = false;
+	int m_RoundedPipX = 0;
+	int m_RoundedPipY = 0;
+	int m_RoundedPipW = 0;
+	int m_RoundedPipH = 0;
+	float m_RoundedPipRadius = 0.0f;
 	// bestclient
 };
 

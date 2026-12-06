@@ -73,3 +73,27 @@ void CMapLayers::OnRender()
 
 	m_MapRenderer.Render(m_Params);
 }
+
+void CMapLayers::RenderAt(vec2 Center, float Zoom, int EntityOverlayVal, bool RenderText, bool DisableQuads)
+{
+	if(m_OnlineOnly && Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
+		return;
+
+	CRenderLayerParams Params = m_Params;
+	Params.m_EntityOverlayVal = m_Type == RENDERTYPE_FULL_DESIGN ? 0 : EntityOverlayVal;
+	Params.m_Center = Center;
+	Params.m_Zoom = Zoom;
+	Params.m_RenderText = RenderText;
+	Params.m_DebugRenderGroupClips = false;
+	Params.m_DebugRenderQuadClips = false;
+	Params.m_DebugRenderClusterClips = false;
+	Params.m_DebugRenderTileClips = false;
+	Params.m_FpsFogEnabled = false;
+	Params.m_FpsFogCullMapTiles = false;
+	Params.m_FpsFogHalfW = 0.0f;
+	Params.m_FpsFogHalfH = 0.0f;
+	Params.m_DisableMapQuads = DisableQuads;
+	Params.m_MapPreview = true;
+
+	m_MapRenderer.Render(Params);
+}

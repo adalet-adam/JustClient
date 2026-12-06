@@ -2370,6 +2370,45 @@ void CGraphics_Threaded::PopPreviewViewport()
 	m_ScreenAspectOverrideEnabled = m_PreviewSavedAspectOverrideEnabled;
 	UpdateViewport(m_ViewportX, 0, m_ScreenWidth, m_ScreenHeight, false);
 }
+
+void CGraphics_Threaded::BeginRoundedPip(int X, int Y, int W, int H, float RadiusPx)
+{
+	if(m_RoundedPipActive || W <= 0 || H <= 0)
+		return;
+	m_RoundedPipActive = true;
+	m_RoundedPipX = X;
+	m_RoundedPipY = Y;
+	m_RoundedPipW = W;
+	m_RoundedPipH = H;
+	m_RoundedPipRadius = RadiusPx;
+
+	CCommandBuffer::SCommand_PipRounded Cmd(CCommandBuffer::CMD_PIP_ROUNDED_BEGIN);
+	Cmd.m_X = X;
+	Cmd.m_Y = Y;
+	Cmd.m_Width = W;
+	Cmd.m_Height = H;
+	Cmd.m_DrawableWidth = m_DrawableWidth;
+	Cmd.m_DrawableHeight = m_DrawableHeight;
+	Cmd.m_Radius = RadiusPx;
+	AddCmd(Cmd);
+}
+
+void CGraphics_Threaded::EndRoundedPip()
+{
+	if(!m_RoundedPipActive)
+		return;
+	m_RoundedPipActive = false;
+
+	CCommandBuffer::SCommand_PipRounded Cmd(CCommandBuffer::CMD_PIP_ROUNDED_END);
+	Cmd.m_X = m_RoundedPipX;
+	Cmd.m_Y = m_RoundedPipY;
+	Cmd.m_Width = m_RoundedPipW;
+	Cmd.m_Height = m_RoundedPipH;
+	Cmd.m_DrawableWidth = m_DrawableWidth;
+	Cmd.m_DrawableHeight = m_DrawableHeight;
+	Cmd.m_Radius = m_RoundedPipRadius;
+	AddCmd(Cmd);
+}
 // bestclient
 
 void CGraphics_Threaded::SetForcedAspect(bool Force, bool ApplyCustomAspect)

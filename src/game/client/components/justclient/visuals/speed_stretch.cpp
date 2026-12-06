@@ -50,7 +50,7 @@
 void CJustClient::BeginSpeedPullRender(int ClientId, vec2 Position, vec2 Vel, bool Local)
 {
 	m_ActiveSpeedPull.m_Active = false;
-	if(!g_Config.m_JcSpeedPullFx || ClientId < 0 || ClientId >= MAX_CLIENTS)
+	if(m_InPipRender || !g_Config.m_JcSpeedPullFx || ClientId < 0 || ClientId >= MAX_CLIENTS)
 		return;
 	if(!Local && !g_Config.m_JcSpeedPullOthers)
 		return;

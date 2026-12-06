@@ -40,7 +40,7 @@ static CLineInputBuffered<128> gs_SearchInput;
 static CScrollRegion gs_ResultsScroll;
 static bool gs_SearchTabOpen = false;
 static bool gs_ForceSearchFocus = false;
-static bool gs_aClientCollapsed[SETTINGS_NAV_GROUP_COUNT] = {};
+static int gs_SelectedClientFilter = -1; // -1 = All, otherwise SETTINGS_NAV_GROUP_*
 static char gs_aLastQuery[128] = "";
 static int gs_PendingAppearanceTab = -1;
 
@@ -219,8 +219,7 @@ void OpenSearchTab(const char *pQuery)
 	if(pQuery != nullptr)
 	{
 		gs_SearchInput.Set(pQuery);
-		for(bool &Collapsed : gs_aClientCollapsed)
-			Collapsed = false;
+		gs_SelectedClientFilter = -1;
 	}
 }
 
@@ -270,69 +269,7 @@ void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInp
 		OpenSearchTab();
 }
 
-static void DrawWindowChrome(CUi *pUi, const CUIRect &WinRect, int Group, const char *pBadgeText, bool Collapsed, bool ClipInteractive, CUIRect &OutBodyRect)
-{
-	const float TitleBarH = 24.0f;
-	// Subtle 1px rounded desktop-window border
-	WinRect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.16f), IGraphics::CORNER_ALL, 6.0f);
-
-	CUIRect Inner;
-	WinRect.Margin(1.0f, &Inner);
-
-	CUIRect TitleBar;
-	if(Collapsed)
-	{
-		TitleBar = Inner;
-		OutBodyRect = {0.0f, 0.0f, 0.0f, 0.0f};
-	}
-	else
-	{
-		Inner.HSplitTop(TitleBarH, &TitleBar, &OutBodyRect);
-		OutBodyRect.HSplitTop(1.0f, nullptr, &OutBodyRect); // 1px hairline divider
-	}
-
-	const int TitleCorners = Collapsed ? IGraphics::CORNER_ALL : IGraphics::CORNER_T;
-	DrawUiMainPanel(&TitleBar, ColorRGBA(0.0f, 0.0f, 0.0f, 0.68f), false, TitleCorners, 5.0f);
-
-	CUIRect TitleContent = TitleBar;
-	TitleContent.VMargin(8.0f, &TitleContent);
-
-	CUIRect MinBtn, BadgeRect, NameRect;
-	TitleContent.VSplitRight(18.0f, &TitleContent, &MinBtn);
-	MinBtn.HMargin(4.0f, &MinBtn);
-	TitleContent.VSplitRight(6.0f, &TitleContent, nullptr);
-
-	const float BadgeW = std::max(24.0f, pUi->TextRender()->TextWidth(10.0f, pBadgeText) + 12.0f);
-	TitleContent.VSplitRight(BadgeW, &NameRect, &BadgeRect);
-	BadgeRect.HMargin(4.0f, &BadgeRect);
-	NameRect.VSplitRight(6.0f, &NameRect, nullptr);
-
-	// Client window title
-	SLabelProperties TitleProps;
-	TitleProps.m_MaxWidth = NameRect.w;
-	TitleProps.m_EllipsisAtEnd = true;
-	pUi->DoLabel(&NameRect, GroupName(Group), 12.5f, TEXTALIGN_ML, TitleProps);
-
-	// Match/tab count pill
-	BadgeRect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.09f), IGraphics::CORNER_ALL, 3.0f);
-	SLabelProperties BadgeProps;
-	BadgeProps.SetColor(ColorRGBA(0.84f, 0.84f, 0.84f, 1.0f));
-	pUi->DoLabel(&BadgeRect, pBadgeText, 10.0f, TEXTALIGN_MC, BadgeProps);
-
-	// Minimize/expand window button
-	static char s_aTitleBtnIds[SETTINGS_NAV_GROUP_COUNT];
-	const bool TitleHot = ClipInteractive && pUi->HotItem() == &s_aTitleBtnIds[Group];
-	MinBtn.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, TitleHot ? 0.24f : 0.10f), IGraphics::CORNER_ALL, 3.0f);
-	pUi->DoLabel(&MinBtn, Collapsed ? "+" : "-", 11.5f, TEXTALIGN_MC);
-
-	if(ClipInteractive && pUi->DoButtonLogic(&s_aTitleBtnIds[Group], 0, &TitleBar, BUTTONFLAG_LEFT))
-		gs_aClientCollapsed[Group] = !gs_aClientCollapsed[Group];
-
-	if(!Collapsed)
-		DrawUiBlock(&OutBodyRect, IGraphics::CORNER_B, 5.0f);
-}
-
-static void RenderOverviewWindows(CMenus *pMenus, CUi *pUi, const CUIRect &Workspace, float &TotalHeight)
+static void RenderOverviewSections(CMenus *pMenus, CUi *pUi, const CUIRect &Workspace, float &TotalHeight)
 {
 	static const int s_aJcLeaves[] = {
 		SETTINGS_NAV_LEAF_JC_VISUALS,
@@ -368,11 +305,12 @@ static void RenderOverviewWindows(CMenus *pMenus, CUi *pUi, const CUIRect &Works
 		SETTINGS_NAV_LEAF_ASSETS,
 	};
 
-	const float ColGap = 12.0f;
-	const float WinGap = 12.0f;
-	const float TitleBarH = 24.0f;
-	const float BodyPad = 7.0f;
-	const float BtnH = 24.0f;
+	const float ColGap = 14.0f;
+	const float SectionGap = 12.0f;
+	const float BoxPad = 10.0f;
+	const float HeadlineH = 22.0f;
+	const float HeadlineGap = 6.0f;
+	const float BtnH = 22.0f;
 	const float BtnGap = 5.0f;
 
 	CUIRect LeftCol, RightCol;
@@ -417,47 +355,46 @@ static void RenderOverviewWindows(CMenus *pMenus, CUi *pUi, const CUIRect &Works
 				vVisible.push_back(pLeaves[i]);
 		}
 
-		const bool Collapsed = gs_aClientCollapsed[Group];
 		const int NumRows = ((int)vVisible.size() + 1) / 2;
-		const float BodyH = Collapsed ? 0.0f : (BodyPad * 2.0f + NumRows * BtnH + std::max(0, NumRows - 1) * BtnGap);
-		const float WinH = 2.0f + TitleBarH + (Collapsed ? 0.0f : (1.0f + BodyH));
+		const float SectionH = BoxPad * 2.0f + HeadlineH + HeadlineGap + NumRows * BtnH + std::max(0, NumRows - 1) * BtnGap;
 
 		const int Col = aColY[0] <= aColY[1] ? 0 : 1;
-		CUIRect WinRect = {aColX[Col], aColY[Col], aColW[Col], WinH};
-		aColY[Col] += WinH + WinGap;
+		CUIRect SectionRect = {aColX[Col], aColY[Col], aColW[Col], SectionH};
+		aColY[Col] += SectionH + SectionGap;
 
-		char aBadge[32];
-		str_format(aBadge, sizeof(aBadge), "%d", (int)vVisible.size());
+		if(gs_ResultsScroll.RectClipped(SectionRect))
+			continue;
 
-		const bool Visible = !gs_ResultsScroll.RectClipped(WinRect);
-		CUIRect BodyRect;
-		if(Visible)
-			DrawWindowChrome(pUi, WinRect, Group, aBadge, Collapsed, !pUi->IsPopupOpen(), BodyRect);
+		// Default DDNet translucent section panel (no extra window chrome or borders)
+		DrawUiBlock(&SectionRect, IGraphics::CORNER_ALL, 5.0f);
 
-		if(Visible && !Collapsed)
+		CUIRect Inner;
+		SectionRect.Margin(BoxPad, &Inner);
+
+		CUIRect Header;
+		Inner.HSplitTop(HeadlineH, &Header, &Inner);
+		pUi->DoLabel(&Header, GroupName(Group), 16.0f, TEXTALIGN_ML);
+		Inner.HSplitTop(HeadlineGap, nullptr, &Inner);
+
+		const float CellW = (Inner.w - BtnGap) * 0.5f;
+		for(size_t i = 0; i < vVisible.size(); ++i)
 		{
-			CUIRect Grid;
-			BodyRect.Margin(BodyPad, &Grid);
-			const float CellW = (Grid.w - BtnGap) * 0.5f;
-			for(size_t i = 0; i < vVisible.size(); ++i)
+			const int Row = (int)(i / 2);
+			const int CellCol = (int)(i % 2);
+			CUIRect Btn = {
+				Inner.x + CellCol * (CellW + BtnGap),
+				Inner.y + Row * (BtnH + BtnGap),
+				CellW,
+				BtnH,
+			};
+			if(gs_ResultsScroll.RectClipped(Btn))
+				continue;
+			const int Leaf = vVisible[i];
+			if(pMenus->DoButton_Menu(&s_aQuickLeafBtns[Leaf], LeafLabel(Leaf), 0, &Btn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f))
 			{
-				const int Row = (int)(i / 2);
-				const int CellCol = (int)(i % 2);
-				CUIRect Btn = {
-					Grid.x + CellCol * (CellW + BtnGap),
-					Grid.y + Row * (BtnH + BtnGap),
-					CellW,
-					BtnH,
-				};
-				if(gs_ResultsScroll.RectClipped(Btn))
-					continue;
-				const int Leaf = vVisible[i];
-				if(pMenus->DoButton_Menu(&s_aQuickLeafBtns[Leaf], LeafLabel(Leaf), 0, &Btn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f))
-				{
-					CloseSearchTab();
-					ApplyLeaf(pMenus, Leaf);
-					return;
-				}
+				CloseSearchTab();
+				ApplyLeaf(pMenus, Leaf);
+				return;
 			}
 		}
 	}
@@ -465,33 +402,43 @@ static void RenderOverviewWindows(CMenus *pMenus, CUi *pUi, const CUIRect &Works
 	TotalHeight = std::max(aColY[0], aColY[1]) - Workspace.y;
 }
 
-static void DrawResultRow(CMenus *pMenus, CUi *pUi, const CUIRect &RowRect, int CatalogIndex, bool &OutNavigated)
+static void DrawResultRow(CMenus *pMenus, CUi *pUi, const CUIRect &RowRect, int CatalogIndex, int VisualRowIndex, bool ShowClientPrefix, bool &OutNavigated)
 {
 	const SEntry &Entry = gs_aCatalog[CatalogIndex];
 	const bool Active = !pUi->IsPopupOpen();
 	const bool Hot = Active && pUi->HotItem() == &gs_aCatalog[CatalogIndex];
 
-	DrawUiButton(&RowRect, ColorRGBA(1.0f, 1.0f, 1.0f, Hot ? 0.28f : 0.11f), Hot, IGraphics::CORNER_ALL, 4.0f);
+	// Native DDNet list row styling (subtle alternating stripes + standard white hover highlight)
+	if(Hot)
+		RowRect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.16f), IGraphics::CORNER_ALL, 3.0f);
+	else if((VisualRowIndex & 1) != 0)
+		RowRect.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.14f), IGraphics::CORNER_ALL, 3.0f);
 
 	CUIRect Content = RowRect;
-	Content.VMargin(7.0f, &Content);
+	Content.VMargin(8.0f, &Content);
 
 	CUIRect NameRect, PathRect;
-	Content.VSplitRight(Content.w * 0.38f, &NameRect, &PathRect);
-	NameRect.VSplitRight(6.0f, &NameRect, nullptr);
+	Content.VSplitRight(Content.w * 0.40f, &NameRect, &PathRect);
+	NameRect.VSplitRight(8.0f, &NameRect, nullptr);
 
 	SLabelProperties NameProps;
 	NameProps.m_MaxWidth = NameRect.w;
 	NameProps.m_EllipsisAtEnd = true;
 	pUi->DoLabel(&NameRect, CatalogText(Entry, Entry.m_pName), 11.5f, TEXTALIGN_ML, NameProps);
 
-	char aSubPath[160];
-	FormatSubPath(Entry, aSubPath, sizeof(aSubPath));
+	char aSubPath[192];
+	char aRawPath[160];
+	FormatSubPath(Entry, aRawPath, sizeof(aRawPath));
+	if(ShowClientPrefix)
+		str_format(aSubPath, sizeof(aSubPath), "%s > %s", GroupLabel(Entry.m_Leaf), aRawPath);
+	else
+		str_copy(aSubPath, aRawPath, sizeof(aSubPath));
+
 	SLabelProperties PathProps;
-	PathProps.SetColor(ColorRGBA(0.76f, 0.76f, 0.76f, 1.0f));
+	PathProps.SetColor(ColorRGBA(0.75f, 0.75f, 0.75f, 1.0f));
 	PathProps.m_MaxWidth = PathRect.w;
 	PathProps.m_EllipsisAtEnd = true;
-	pUi->DoLabel(&PathRect, aSubPath, 9.5f, TEXTALIGN_MR, PathProps);
+	pUi->DoLabel(&PathRect, aSubPath, 10.0f, TEXTALIGN_MR, PathProps);
 
 	if(Active && pUi->DoButtonLogic(&gs_aCatalog[CatalogIndex], 0, &RowRect, BUTTONFLAG_LEFT))
 	{
@@ -517,11 +464,11 @@ void RenderSearchTab(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, CUIRect
 
 	// Top bar: native DDNet search input + Back button
 	CUIRect HeaderRow, SearchBar, BackBtn;
-	MainView.HSplitTop(24.0f, &HeaderRow, &MainView);
-	HeaderRow.VSplitRight(84.0f, &SearchBar, &BackBtn);
+	MainView.HSplitTop(22.0f, &HeaderRow, &MainView);
+	HeaderRow.VSplitRight(80.0f, &SearchBar, &BackBtn);
 	SearchBar.VSplitRight(8.0f, &SearchBar, nullptr);
 
-	pUi->DoEditBox_Search(&gs_SearchInput, &SearchBar, 13.0f, !pUi->IsPopupOpen() && !pGameClient->m_GameConsole.IsActive());
+	pUi->DoEditBox_Search(&gs_SearchInput, &SearchBar, 12.0f, !pUi->IsPopupOpen() && !pGameClient->m_GameConsole.IsActive());
 
 	static CButtonContainer s_BackBtn;
 	if(pMenus->DoButton_Menu(&s_BackBtn, Localize("Back"), 0, &BackBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f))
@@ -534,8 +481,7 @@ void RenderSearchTab(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, CUIRect
 	if(str_comp(pQuery, gs_aLastQuery) != 0)
 	{
 		str_copy(gs_aLastQuery, pQuery, sizeof(gs_aLastQuery));
-		for(bool &Collapsed : gs_aClientCollapsed)
-			Collapsed = false;
+		gs_SelectedClientFilter = -1;
 	}
 
 	// Filter catalog grouped by client
@@ -559,19 +505,21 @@ void RenderSearchTab(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, CUIRect
 			if(!aGrouped[Group].empty())
 				MatchedClients++;
 		}
+		if(gs_SelectedClientFilter >= 0 && (gs_SelectedClientFilter >= SETTINGS_NAV_GROUP_COUNT || aGrouped[gs_SelectedClientFilter].empty()))
+			gs_SelectedClientFilter = -1;
 	}
 
-	// Status bar
+	// Status line
 	CUIRect StatusRow;
 	MainView.HSplitTop(6.0f, nullptr, &MainView);
 	MainView.HSplitTop(16.0f, &StatusRow, &MainView);
 	MainView.HSplitTop(8.0f, nullptr, &MainView);
 
 	SLabelProperties StatusProps;
-	StatusProps.SetColor(ColorRGBA(0.78f, 0.78f, 0.78f, 1.0f));
+	StatusProps.SetColor(ColorRGBA(0.76f, 0.76f, 0.76f, 1.0f));
 	if(pQuery[0] == '\0')
 	{
-		pUi->DoLabel(&StatusRow, "Type to search all settings across JustClient, BestClient, TClient & DDNet — or pick a client section below", 11.0f, TEXTALIGN_ML, StatusProps);
+		pUi->DoLabel(&StatusRow, "Type to search settings or choose a section below", 11.0f, TEXTALIGN_ML, StatusProps);
 	}
 	else if(TotalMatches == 0)
 	{
@@ -582,155 +530,149 @@ void RenderSearchTab(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, CUIRect
 	else
 	{
 		char aStatus[128];
-		str_format(aStatus, sizeof(aStatus), "%d %s across %d %s",
+		str_format(aStatus, sizeof(aStatus), "%d %s found",
 			TotalMatches,
-			TotalMatches == 1 ? "setting" : "settings",
-			MatchedClients,
-			MatchedClients == 1 ? "client" : "clients");
+			TotalMatches == 1 ? "setting" : "settings");
 		pUi->DoLabel(&StatusRow, aStatus, 11.0f, TEXTALIGN_ML, StatusProps);
 	}
 
-	// Scrollable desktop-window workspace
+	// Overview mode: clean default DDNet 2-column sections
+	if(pQuery[0] == '\0')
+	{
+		CScrollRegionParams ScrollParams;
+		ScrollParams.m_ScrollUnit = 48.0f;
+		ScrollParams.m_ScrollbarMargin = 5.0f;
+		gs_ResultsScroll.Begin(&MainView, &ScrollParams);
+		MainView.VSplitRight(5.0f, &MainView, nullptr);
+
+		float TotalHeight = 0.0f;
+		RenderOverviewSections(pMenus, pUi, MainView, TotalHeight);
+
+		CUIRect Bounds = {MainView.x, MainView.y, MainView.w, TotalHeight + 4.0f};
+		gs_ResultsScroll.AddRect(Bounds);
+		gs_ResultsScroll.End();
+		return;
+	}
+
+	// Empty search results
+	if(TotalMatches == 0)
+	{
+		CUIRect EmptyBox;
+		MainView.HSplitTop(60.0f, &EmptyBox, nullptr);
+		DrawUiBlock(&EmptyBox, IGraphics::CORNER_ALL, 5.0f);
+		SLabelProperties EmptyProps;
+		EmptyProps.SetColor(ColorRGBA(0.78f, 0.78f, 0.78f, 1.0f));
+		pUi->DoLabel(&EmptyBox, Localize("No results"), 13.0f, TEXTALIGN_MC, EmptyProps);
+		return;
+	}
+
+	// Native DDNet filter tabs above the list when matches span multiple clients
+	const bool ShowFilterTabs = (MatchedClients > 1);
+	if(ShowFilterTabs)
+	{
+		struct SFilterTab
+		{
+			int m_Group; // -1 = All
+			int m_Count;
+		};
+		std::vector<SFilterTab> vTabs;
+		vTabs.push_back({-1, TotalMatches});
+		for(int Group : gs_aClientOrder)
+		{
+			if(!aGrouped[Group].empty())
+				vTabs.push_back({Group, (int)aGrouped[Group].size()});
+		}
+
+		CUIRect TabBar;
+		MainView.HSplitTop(24.0f, &TabBar, &MainView);
+		static CButtonContainer s_aFilterTabBtns[SETTINGS_NAV_GROUP_COUNT + 1];
+		const float TabW = TabBar.w / (float)vTabs.size();
+		CUIRect TabCursor = TabBar;
+		for(size_t t = 0; t < vTabs.size(); ++t)
+		{
+			CUIRect TabBtn;
+			TabCursor.VSplitLeft(TabW, &TabBtn, &TabCursor);
+			const int Group = vTabs[t].m_Group;
+			char aTabLabel[64];
+			if(Group < 0)
+				str_format(aTabLabel, sizeof(aTabLabel), "%s (%d)", Localize("All"), vTabs[t].m_Count);
+			else
+				str_format(aTabLabel, sizeof(aTabLabel), "%s (%d)", GroupName(Group), vTabs[t].m_Count);
+			const int Corners = (t == 0) ? IGraphics::CORNER_TL : (t + 1 == vTabs.size() ? IGraphics::CORNER_TR : IGraphics::CORNER_NONE);
+			const int BtnIdx = Group < 0 ? 0 : (Group + 1);
+			if(pMenus->DoButton_MenuTab(&s_aFilterTabBtns[BtnIdx], aTabLabel, gs_SelectedClientFilter == Group, &TabBtn, Corners, nullptr, nullptr, nullptr, nullptr, 5.0f))
+				gs_SelectedClientFilter = Group;
+		}
+	}
+
+	// Native DDNet list container seamlessly joined to the filter tabs
+	DrawUiBlock(&MainView, ShowFilterTabs ? IGraphics::CORNER_B : IGraphics::CORNER_ALL, 5.0f);
+
+	CUIRect ListInner;
+	MainView.Margin(6.0f, &ListInner);
+
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollUnit = 48.0f;
 	ScrollParams.m_ScrollbarMargin = 5.0f;
-	gs_ResultsScroll.Begin(&MainView, &ScrollParams);
-	MainView.VSplitLeft(2.0f, nullptr, &MainView);
-	MainView.VSplitRight(6.0f, &MainView, nullptr);
+	gs_ResultsScroll.Begin(&ListInner, &ScrollParams);
+	ListInner.VSplitRight(5.0f, &ListInner, nullptr);
 
-	float TotalHeight = 0.0f;
-	if(pQuery[0] == '\0')
-	{
-		RenderOverviewWindows(pMenus, pUi, MainView, TotalHeight);
-	}
-	else if(TotalMatches == 0)
-	{
-		CUIRect EmptyBox = {MainView.x, MainView.y + 8.0f, MainView.w, 64.0f};
-		DrawUiBlock(&EmptyBox, IGraphics::CORNER_ALL, 8.0f);
-		SLabelProperties EmptyProps;
-		EmptyProps.SetColor(ColorRGBA(0.8f, 0.8f, 0.8f, 1.0f));
-		pUi->DoLabel(&EmptyBox, Localize("No results"), 13.5f, TEXTALIGN_MC, EmptyProps);
-		TotalHeight = 80.0f;
-	}
-	else
-	{
-		const float ColGap = 12.0f;
-		const float WinGap = 12.0f;
-		const float TitleBarH = 24.0f;
-		const float BodyPad = 6.0f;
-		const float RowH = 24.0f;
-		const float RowGap = 3.0f;
+	const float GroupHeaderH = 22.0f;
+	const float RowH = 22.0f;
+	const float RowGap = 2.0f;
+	const float GroupGap = 8.0f;
 
-		bool Navigated = false;
+	float CurY = ListInner.y;
+	bool Navigated = false;
+	const bool ShowGroupHeaders = (gs_SelectedClientFilter < 0 && MatchedClients > 1);
 
-		if(MatchedClients == 1)
+	for(int Group : gs_aClientOrder)
+	{
+		if(Navigated)
+			break;
+		if(gs_SelectedClientFilter >= 0 && gs_SelectedClientFilter != Group)
+			continue;
+		const auto &vEntries = aGrouped[Group];
+		if(vEntries.empty())
+			continue;
+
+		if(ShowGroupHeaders)
 		{
-			// Single matching client: wide desktop window with 2 internal columns when > 5 matches
-			int OnlyGroup = SETTINGS_NAV_GROUP_JUSTCLIENT;
-			for(int Group : gs_aClientOrder)
+			if(CurY > ListInner.y)
+				CurY += GroupGap;
+
+			CUIRect GroupHdr = {ListInner.x, CurY, ListInner.w, GroupHeaderH};
+			CurY += GroupHeaderH + 3.0f;
+			if(!gs_ResultsScroll.RectClipped(GroupHdr))
 			{
-				if(!aGrouped[Group].empty())
-				{
-					OnlyGroup = Group;
-					break;
-				}
+				CUIRect TitleR, CountR;
+				GroupHdr.VSplitRight(48.0f, &TitleR, &CountR);
+				TitleR.VSplitLeft(4.0f, nullptr, &TitleR);
+				pUi->DoLabel(&TitleR, GroupName(Group), 14.0f, TEXTALIGN_ML);
+
+				char aCnt[24];
+				str_format(aCnt, sizeof(aCnt), "(%d)", (int)vEntries.size());
+				SLabelProperties CntProps;
+				CntProps.SetColor(ColorRGBA(0.70f, 0.70f, 0.70f, 1.0f));
+				pUi->DoLabel(&CountR, aCnt, 10.5f, TEXTALIGN_MR, CntProps);
+
+				// Subtle DDNet divider hairline under group label
+				CUIRect Divider = {GroupHdr.x + 4.0f, GroupHdr.y + GroupHdr.h - 1.0f, GroupHdr.w - 8.0f, 1.0f};
+				Divider.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.12f), IGraphics::CORNER_NONE, 0.0f);
 			}
-			const auto &vEntries = aGrouped[OnlyGroup];
-			const bool Collapsed = gs_aClientCollapsed[OnlyGroup];
-			const bool TwoCols = vEntries.size() > 5;
-			const int NumRows = TwoCols ? (((int)vEntries.size() + 1) / 2) : (int)vEntries.size();
-			const float BodyH = Collapsed ? 0.0f : (BodyPad * 2.0f + NumRows * RowH + std::max(0, NumRows - 1) * RowGap);
-			const float WinH = 2.0f + TitleBarH + (Collapsed ? 0.0f : (1.0f + BodyH));
-
-			CUIRect WinRect = {MainView.x, MainView.y, MainView.w, WinH};
-			char aBadge[32];
-			str_format(aBadge, sizeof(aBadge), "%d", (int)vEntries.size());
-
-			CUIRect BodyRect;
-			if(!gs_ResultsScroll.RectClipped(WinRect))
-				DrawWindowChrome(pUi, WinRect, OnlyGroup, aBadge, Collapsed, !pUi->IsPopupOpen(), BodyRect);
-
-			if(!Collapsed && !gs_ResultsScroll.RectClipped(WinRect))
-			{
-				CUIRect Inner;
-				BodyRect.Margin(BodyPad, &Inner);
-				const float CellGap = 6.0f;
-				const float CellW = TwoCols ? ((Inner.w - CellGap) * 0.5f) : Inner.w;
-				for(size_t i = 0; i < vEntries.size() && !Navigated; ++i)
-				{
-					const int Row = TwoCols ? (int)(i / 2) : (int)i;
-					const int Col = TwoCols ? (int)(i % 2) : 0;
-					CUIRect RowRect = {
-						Inner.x + Col * (CellW + CellGap),
-						Inner.y + Row * (RowH + RowGap),
-						CellW,
-						RowH,
-					};
-					if(gs_ResultsScroll.RectClipped(RowRect))
-						continue;
-					DrawResultRow(pMenus, pUi, RowRect, vEntries[i], Navigated);
-				}
-			}
-			TotalHeight = WinH + WinGap;
 		}
-		else
+
+		for(size_t i = 0; i < vEntries.size() && !Navigated; ++i)
 		{
-			// 2..4 matching clients: balanced 2-column desktop-window masonry
-			CUIRect LeftCol, RightCol;
-			MainView.VSplitMid(&LeftCol, &RightCol, ColGap);
-			float aColY[2] = {MainView.y, MainView.y};
-			const float aColX[2] = {LeftCol.x, RightCol.x};
-			const float aColW[2] = {LeftCol.w, RightCol.w};
-
-			for(int Group : gs_aClientOrder)
-			{
-				if(Navigated)
-					break;
-				const auto &vEntries = aGrouped[Group];
-				if(vEntries.empty())
-					continue;
-
-				const bool Collapsed = gs_aClientCollapsed[Group];
-				const int Count = (int)vEntries.size();
-				const float BodyH = Collapsed ? 0.0f : (BodyPad * 2.0f + Count * RowH + std::max(0, Count - 1) * RowGap);
-				const float WinH = 2.0f + TitleBarH + (Collapsed ? 0.0f : (1.0f + BodyH));
-
-				const int Col = aColY[0] <= aColY[1] ? 0 : 1;
-				CUIRect WinRect = {aColX[Col], aColY[Col], aColW[Col], WinH};
-				aColY[Col] += WinH + WinGap;
-
-				char aBadge[32];
-				str_format(aBadge, sizeof(aBadge), "%d", Count);
-
-				if(gs_ResultsScroll.RectClipped(WinRect))
-					continue;
-
-				CUIRect BodyRect;
-				DrawWindowChrome(pUi, WinRect, Group, aBadge, Collapsed, !pUi->IsPopupOpen(), BodyRect);
-				if(Collapsed)
-					continue;
-
-				CUIRect Inner;
-				BodyRect.Margin(BodyPad, &Inner);
-				for(int i = 0; i < Count && !Navigated; ++i)
-				{
-					CUIRect RowRect = {
-						Inner.x,
-						Inner.y + i * (RowH + RowGap),
-						Inner.w,
-						RowH,
-					};
-					if(gs_ResultsScroll.RectClipped(RowRect))
-						continue;
-					DrawResultRow(pMenus, pUi, RowRect, vEntries[i], Navigated);
-				}
-			}
-
-			TotalHeight = std::max(aColY[0], aColY[1]) - MainView.y;
+			CUIRect RowRect = {ListInner.x, CurY, ListInner.w, RowH};
+			CurY += RowH + RowGap;
+			if(gs_ResultsScroll.RectClipped(RowRect))
+				continue;
+			DrawResultRow(pMenus, pUi, RowRect, vEntries[i], (int)i, !ShowGroupHeaders && gs_SelectedClientFilter < 0, Navigated);
 		}
 	}
 
-	CUIRect Bounds = {MainView.x, MainView.y, MainView.w, TotalHeight + 4.0f};
+	CUIRect Bounds = {ListInner.x, ListInner.y, ListInner.w, (CurY - ListInner.y) + 4.0f};
 	gs_ResultsScroll.AddRect(Bounds);
 	gs_ResultsScroll.End();
 }

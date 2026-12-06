@@ -32,6 +32,7 @@ public:
 	void OnInit() override;
 	void OnRender() override;
 	void OnMapLoad() override;
+	void RenderAt(vec2 Center, float Zoom, int EntityOverlayVal, bool RenderText, bool DisableQuads = false);
 
 	virtual CCamera *GetCurCamera();
 

@@ -180,7 +180,7 @@ void FrameBlendImageBarrier(VkCommandBuffer &CommandBuffer, VkImage Image, VkIma
 	const int BlendPassCount = std::max(1, (int)std::ceil(std::log(1.0f - EffectiveAlpha) / std::log(1.0f - MaxBlendAlphaPerPass)));
 	const float BlendAlphaPerPass = 1.0f - std::pow(1.0f - EffectiveAlpha, 1.0f / (float)BlendPassCount);
 
-	const bool UseSecondaryCommandBuffer = m_ThreadCount > 1;
+	const bool UseSecondaryCommandBuffer = m_ThreadCount > 1 && !m_ForceInlineRestOfFrame;
 	VkCommandBuffer CommandBuffer = MainCommandBuffer;
 	if(UseSecondaryCommandBuffer)
 	{

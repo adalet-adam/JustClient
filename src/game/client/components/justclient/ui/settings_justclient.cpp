@@ -945,6 +945,37 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 		}
 	};
 
+	auto FindCommandBind = [&](const char *pCmd) -> CBindSlot {
+		for(int Mod = 0; Mod < KeyModifier::COMBINATION_COUNT; ++Mod)
+		{
+			for(int Key = 0; Key < KEY_LAST; ++Key)
+			{
+				if(str_comp(GameClient()->m_Binds.Get(Key, Mod), pCmd) == 0)
+					return CBindSlot(Key, Mod);
+			}
+		}
+		return CBindSlot(KEY_UNKNOWN, KeyModifier::NONE);
+	};
+
+	auto AddCommandBind = [&](CUIRect &Block, bool First, float BodyBottom, CButtonContainer *pReaderId, CButtonContainer *pClearId, const char *pLabel, const char *pCmd, const char *pTip = nullptr) {
+		CUIRect Row;
+		if(!NextRow(Block, First, BodyBottom, Row))
+			return;
+		CUIRect LabelRect, BindRect;
+		Row.VSplitMid(&LabelRect, &BindRect, MarginSmall);
+		Ui()->DoLabel(&LabelRect, pLabel, 12.0f, TEXTALIGN_ML);
+		const CBindSlot CurBind = FindCommandBind(pCmd);
+		const auto Result = GameClient()->m_KeyBinder.DoKeyReader(pReaderId, pClearId, &BindRect, CurBind, false);
+		if(!Result.m_Aborted && Result.m_Bind != CurBind)
+		{
+			if(CurBind.m_Key != KEY_UNKNOWN)
+				GameClient()->m_Binds.Bind(CurBind.m_Key, "", false, CurBind.m_ModifierMask);
+			if(Result.m_Bind.m_Key != KEY_UNKNOWN)
+				GameClient()->m_Binds.Bind(Result.m_Bind.m_Key, pCmd, false, Result.m_Bind.m_ModifierMask);
+		}
+		AttachTooltip(pReaderId, Row, pTip);
+	};
+
 	if(m_JustClientSettingsTab == 0)
 	{
 		// Visuals — Left Box 1: Speed Stretch (animated reveal)
@@ -1069,6 +1100,157 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 					Console()->ExecuteLine("gfx_restart", IConsole::CLIENT_ID_UNSPECIFIED);
 			}
 		}
+
+		// Visuals — Right Box 2: Picture-in-Picture Camera (sub-options smoothly reveal)
+		static float s_PipPhase = 0.0f;
+		const int PipExtraRows = (g_Config.m_JcPipMode == 3) ? 8 : 7;
+		const float PipSubH = BCUiAnimations::ModuleReveal(s_PipPhase, g_Config.m_JcPipCam != 0, (float)PipExtraRows * (LineSize + MarginSmall), Dt);
+		CUIRect PipBody;
+		float PipBottom = 0.0f;
+		BeginRegion(RightCol, RowsH(1) + PipSubH, "Picture-in-Picture Camera", PipBody, PipBottom);
+		AddCheck(PipBody, true, PipBottom, &g_Config.m_JcPipCam, "Enable PiP Camera", &g_Config.m_JcPipCam,
+			"Opens a live second game camera in the corner tracking your dummy or a teammate. Commands: jc_pip_toggle, jc_pip_cycle, jc_pip_target.");
+		if(PipSubH > 4.0f)
+		{
+			{
+				CUIRect Row;
+				if(NextRow(PipBody, false, PipBottom, Row))
+				{
+					CUIRect BtnA, BtnD, BtnT, BtnN;
+					const float SegW = (Row.w - 6.0f) / 4.0f;
+					Row.VSplitLeft(SegW, &BtnA, &Row);
+					Row.VSplitLeft(2.0f, nullptr, &Row);
+					Row.VSplitLeft(SegW, &BtnD, &Row);
+					Row.VSplitLeft(2.0f, nullptr, &Row);
+					Row.VSplitLeft(SegW, &BtnT, &Row);
+					Row.VSplitLeft(2.0f, nullptr, &BtnN);
+					static CButtonContainer s_PipAuto, s_PipDummy, s_PipTeam, s_PipName;
+					if(DoButton_Menu(&s_PipAuto, "Auto", g_Config.m_JcPipMode == 0, &BtnA, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+						g_Config.m_JcPipMode = 0;
+					if(DoButton_Menu(&s_PipDummy, "Dummy", g_Config.m_JcPipMode == 1, &BtnD, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_NONE))
+						g_Config.m_JcPipMode = 1;
+					if(DoButton_Menu(&s_PipTeam, "Team", g_Config.m_JcPipMode == 2, &BtnT, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_NONE))
+						g_Config.m_JcPipMode = 2;
+					if(DoButton_Menu(&s_PipName, "Name", g_Config.m_JcPipMode == 3, &BtnN, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+						g_Config.m_JcPipMode = 3;
+					CUIRect FullRow = {BtnA.x, BtnA.y, BtnN.x + BtnN.w - BtnA.x, BtnA.h};
+					BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcPipMode, &FullRow);
+				}
+			}
+			if(g_Config.m_JcPipMode == 3)
+			{
+				CUIRect Row;
+				if(NextRow(PipBody, false, PipBottom, Row))
+				{
+					static CLineInputBuffered<32> s_PipTargetInput;
+					static bool s_PipTargetInit = false;
+					if(!s_PipTargetInit)
+					{
+						s_PipTargetInput.Set(g_Config.m_JcPipTarget);
+						s_PipTargetInit = true;
+					}
+					else if(!s_PipTargetInput.IsActive() && str_comp(s_PipTargetInput.GetString(), g_Config.m_JcPipTarget) != 0)
+					{
+						s_PipTargetInput.Set(g_Config.m_JcPipTarget);
+					}
+					CUIRect Lbl, Edit;
+					Row.VSplitLeft(62.0f, &Lbl, &Edit);
+					Ui()->DoLabel(&Lbl, "Player:", 12.0f, TEXTALIGN_ML);
+					if(Ui()->DoEditBox(&s_PipTargetInput, &Edit, 12.0f))
+						str_copy(g_Config.m_JcPipTarget, s_PipTargetInput.GetString(), sizeof(g_Config.m_JcPipTarget));
+					BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcPipTarget, &Row);
+				}
+			}
+			{
+				CUIRect Row;
+				if(NextRow(PipBody, false, PipBottom, Row))
+				{
+					static CButtonContainer s_PipHudEditBtn;
+					if(DoButton_Menu(&s_PipHudEditBtn, "Edit PiP Positions (HUD Editor)", 0, &Row))
+					{
+						if(Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK)
+						{
+							SetActive(false);
+							GameClient()->m_HudEditor.Activate();
+						}
+						else
+						{
+							GameClient()->m_JustClient.ShowToast("HUD Editor", "Join a server or demo to move PiP windows", nullptr, false, 3.0f);
+						}
+					}
+					AttachTooltip(&s_PipHudEditBtn, Row, "Drag and resize PiP Camera, TP Peek, and Fail Replay freely anywhere on screen inside the HUD Editor.");
+				}
+			}
+			AddSlider(PipBody, false, PipBottom, &g_Config.m_JcPipSize, &g_Config.m_JcPipSize, "Window Size", 15, 45, "%");
+			AddSlider(PipBody, false, PipBottom, &g_Config.m_JcPipZoom, &g_Config.m_JcPipZoom, "Camera Zoom", 50, 250, "%");
+			AddCheck(PipBody, false, PipBottom, &g_Config.m_JcPipFreezeAlert, "Freeze Alert Border", &g_Config.m_JcPipFreezeAlert,
+				"Highlights the PiP label in red when your tracked dummy or partner freezes.");
+			static CButtonContainer s_PipToggleReader, s_PipToggleClear, s_PipCycleReader, s_PipCycleClear;
+			AddCommandBind(PipBody, false, PipBottom, &s_PipToggleReader, &s_PipToggleClear, "Toggle Key", "jc_pip_toggle",
+				"Keybind to quickly toggle the PiP camera on or off.");
+			AddCommandBind(PipBody, false, PipBottom, &s_PipCycleReader, &s_PipCycleClear, "Cycle Target Key", "jc_pip_cycle",
+				"Keybind to switch PiP camera to the next dummy, teammate, or friend.");
+		}
+
+		// Visuals — Left Box 4: Teleporter Peek & Switch X-Ray
+		static float s_TpPeekPhase = 1.0f;
+		const float TpPeekSubH = BCUiAnimations::ModuleReveal(s_TpPeekPhase, g_Config.m_JcTpPeek != 0, LineSize + MarginSmall, Dt);
+		CUIRect TpBody;
+		float TpBottom = 0.0f;
+		BeginRegion(LeftCol, RowsH(3) + TpPeekSubH, "Teleporter Peek & Switch X-Ray", TpBody, TpBottom);
+		{
+			CUIRect Row;
+			if(NextRow(TpBody, true, TpBottom, Row))
+			{
+				CUIRect Lbl, Seg;
+				Row.VSplitLeft(96.0f, &Lbl, &Seg);
+				Ui()->DoLabel(&Lbl, "TP Exit Peek", 12.0f, TEXTALIGN_ML);
+				CUIRect B0, B1, B2;
+				const float SegW = (Seg.w - 4.0f) / 3.0f;
+				Seg.VSplitLeft(SegW, &B0, &Seg);
+				Seg.VSplitLeft(2.0f, nullptr, &Seg);
+				Seg.VSplitLeft(SegW, &B1, &Seg);
+				Seg.VSplitLeft(2.0f, nullptr, &B2);
+				static CButtonContainer s_TpOff, s_TpNear, s_TpAim;
+				if(DoButton_Menu(&s_TpOff, "Off", g_Config.m_JcTpPeek == 0, &B0, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+					g_Config.m_JcTpPeek = 0;
+				if(DoButton_Menu(&s_TpNear, "Near/Aim", g_Config.m_JcTpPeek == 1, &B1, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_NONE))
+					g_Config.m_JcTpPeek = 1;
+				if(DoButton_Menu(&s_TpAim, "Aim", g_Config.m_JcTpPeek == 2, &B2, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+					g_Config.m_JcTpPeek = 2;
+				BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcTpPeek, &Row);
+				AttachTooltip(&g_Config.m_JcTpPeek, Row, "Shows a live PiP preview of a teleporter's exit (and freeze warning) when near or aiming at its entrance.");
+			}
+		}
+		if(TpPeekSubH > 4.0f)
+			AddSlider(TpBody, false, TpBottom, &g_Config.m_JcTpPeekSize, &g_Config.m_JcTpPeekSize, "TP Peek Size", 14, 36, "%");
+		{
+			CUIRect Row;
+			if(NextRow(TpBody, false, TpBottom, Row))
+			{
+				CUIRect Lbl, Seg;
+				Row.VSplitLeft(96.0f, &Lbl, &Seg);
+				Ui()->DoLabel(&Lbl, "Switch X-Ray", 12.0f, TEXTALIGN_ML);
+				CUIRect B0, B1, B2;
+				const float SegW = (Seg.w - 4.0f) / 3.0f;
+				Seg.VSplitLeft(SegW, &B0, &Seg);
+				Seg.VSplitLeft(2.0f, nullptr, &Seg);
+				Seg.VSplitLeft(SegW, &B1, &Seg);
+				Seg.VSplitLeft(2.0f, nullptr, &B2);
+				static CButtonContainer s_SwOff, s_SwNear, s_SwAlways;
+				if(DoButton_Menu(&s_SwOff, "Off", g_Config.m_JcSwitchXray == 0, &B0, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+					g_Config.m_JcSwitchXray = 0;
+				if(DoButton_Menu(&s_SwNear, "Near/Aim", g_Config.m_JcSwitchXray == 1, &B1, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_NONE))
+					g_Config.m_JcSwitchXray = 1;
+				if(DoButton_Menu(&s_SwAlways, "Always", g_Config.m_JcSwitchXray == 2, &B2, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+					g_Config.m_JcSwitchXray = 2;
+				BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcSwitchXray, &Row);
+				AttachTooltip(&g_Config.m_JcSwitchXray, Row, "Draws glowing lines connecting switches to their doors/targets (also bindable via +jc_switch_xray).");
+			}
+		}
+		static CButtonContainer s_SwXrayReader, s_SwXrayClear;
+		AddCommandBind(TpBody, false, TpBottom, &s_SwXrayReader, &s_SwXrayClear, "X-Ray Hold Key", "+jc_switch_xray",
+			"Hold this key anytime to reveal all switch-to-door connections on screen.");
 	}
 	else if(m_JustClientSettingsTab == 1)
 	{
@@ -1123,6 +1305,45 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 			"Syncs hook tip, hammer, and shots visually with your input timing instead of waiting for the next tick.");
 		AddCheck(InpBody, false, InpBottom, &g_Config.m_JcInstantEvents, "Instant Sounds & Effects", &g_Config.m_JcInstantEvents,
 			"Plays predicted jump and hook sounds immediately without waiting for the 50 Hz tick boundary.");
+
+		// Gameplay — Left Box 3: Instant Slow-Mo Fail Replay PiP
+		static float s_FailReplayPhase = 1.0f;
+		const float FailReplaySubH = BCUiAnimations::ModuleReveal(s_FailReplayPhase, g_Config.m_JcFailReplay != 0, 4.0f * (LineSize + MarginSmall), Dt);
+		CUIRect FrBody;
+		float FrBottom = 0.0f;
+		BeginRegion(LeftCol, RowsH(1) + FailReplaySubH, "Instant Fail Replay PiP", FrBody, FrBottom);
+		{
+			CUIRect Row;
+			if(NextRow(FrBody, true, FrBottom, Row))
+			{
+				CUIRect B0, B1, B2;
+				const float SegW = (Row.w - 4.0f) / 3.0f;
+				Row.VSplitLeft(SegW, &B0, &Row);
+				Row.VSplitLeft(2.0f, nullptr, &Row);
+				Row.VSplitLeft(SegW, &B1, &Row);
+				Row.VSplitLeft(2.0f, nullptr, &B2);
+				static CButtonContainer s_FrOff, s_FrManual, s_FrAuto;
+				if(DoButton_Menu(&s_FrOff, "Off", g_Config.m_JcFailReplay == 0, &B0, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_L))
+					g_Config.m_JcFailReplay = 0;
+				if(DoButton_Menu(&s_FrManual, "Manual", g_Config.m_JcFailReplay == 1, &B1, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_NONE))
+					g_Config.m_JcFailReplay = 1;
+				if(DoButton_Menu(&s_FrAuto, "Auto Freeze", g_Config.m_JcFailReplay == 2, &B2, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_R))
+					g_Config.m_JcFailReplay = 2;
+				CUIRect FullRow = {B0.x, B0.y, B2.x + B2.w - B0.x, B0.h};
+				BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcFailReplay, &FullRow);
+				AttachTooltip(&g_Config.m_JcFailReplay, FullRow, "Replays your last few seconds in smooth slow-motion inside a corner PiP without leaving the server.");
+			}
+		}
+		if(FailReplaySubH > 4.0f)
+		{
+			static CButtonContainer s_FrKeyReader, s_FrKeyClear;
+			AddCommandBind(FrBody, false, FrBottom, &s_FrKeyReader, &s_FrKeyClear, "Replay Key", "jc_fail_replay",
+				"Press this key anytime to instantly replay your last few seconds in slow-motion (press again to close).");
+			AddSlider(FrBody, false, FrBottom, &g_Config.m_JcFailReplaySpeed, &g_Config.m_JcFailReplaySpeed, "Playback Speed", 15, 100, "%",
+				"Real-time slow-motion replay speed (15% = 0.15x ultra slow-mo, 35% = 0.35x, 100% = normal speed).");
+			AddSlider(FrBody, false, FrBottom, &g_Config.m_JcFailReplaySec, &g_Config.m_JcFailReplaySec, "Replay Window", 2, 6, " s");
+			AddSlider(FrBody, false, FrBottom, &g_Config.m_JcFailReplaySize, &g_Config.m_JcFailReplaySize, "Window Size", 18, 42, "%");
+		}
 
 		// Gameplay — Right Box 1: Performance (Target Frame Pace smoothly reveals)
 		static float s_UltraFpsPhase = 1.0f;

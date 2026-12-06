@@ -157,6 +157,13 @@ void CJustClient::RenderCommandPalette()
 		{"Landing Dust & Wall Sparks", "Visuals", g_Config.m_JcSurfaceFx ? "On" : "Off", 0, &g_Config.m_JcSurfaceFx},
 		{"Last Freeze Trajectory", "Visuals", g_Config.m_JcFreezeTrajectory ? "On" : "Off", 0, &g_Config.m_JcFreezeTrajectory},
 		{"Micro Camera Shake", "Visuals", g_Config.m_JcMicroShake ? "On" : "Off", 0, &g_Config.m_JcMicroShake},
+		{"Picture-in-Picture Camera", "Camera", g_Config.m_JcPipCam ? "On" : "Off", 0, &g_Config.m_JcPipCam},
+		{"Cycle PiP Camera Target", "Camera", "Next", 10, nullptr},
+		{"Teleporter Live Exit Peek", "Camera", g_Config.m_JcTpPeek == 0 ? "Off" : (g_Config.m_JcTpPeek == 1 ? "Near/Aim" : "Aim Only"), 11, nullptr},
+		{"Switch-to-Door X-Ray", "Visuals", g_Config.m_JcSwitchXray == 0 ? "Off" : (g_Config.m_JcSwitchXray == 1 ? "Near/Aim" : "Always"), 12, nullptr},
+		{"Play Slow-Mo Fail Replay", "Replay", m_FailReplayPlaying ? "Stop" : "Play", 13, nullptr},
+		{"Fail Replay Mode", "Replay", g_Config.m_JcFailReplay == 0 ? "Off" : (g_Config.m_JcFailReplay == 1 ? "Manual" : "Auto Freeze"), 14, nullptr},
+		{"Edit PiP Positions (HUD Editor)", "Camera", "Open", 15, nullptr},
 		{"Open JustClient Configs", "Configs", "Open", 9, nullptr},
 	};
 
@@ -236,6 +243,22 @@ void CJustClient::RenderCommandPalette()
 				GameClient()->m_Menus.SetShowStart(false);
 				GameClient()->m_Menus.SetMenuPage(CMenus::PAGE_SETTINGS);
 				GameClient()->m_Menus.SetActive(true);
+				break;
+			case 10: CyclePipTarget(); break;
+			case 11: g_Config.m_JcTpPeek = (g_Config.m_JcTpPeek + 1) % 3; break;
+			case 12: g_Config.m_JcSwitchXray = (g_Config.m_JcSwitchXray + 1) % 3; break;
+			case 13: TriggerFailReplay(false); break;
+			case 14: g_Config.m_JcFailReplay = (g_Config.m_JcFailReplay + 1) % 3; break;
+			case 15:
+				if(Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK)
+				{
+					GameClient()->m_Menus.SetActive(false);
+					GameClient()->m_HudEditor.Activate();
+				}
+				else
+				{
+					ShowToast("HUD Editor", "Join a server or demo first to move PiP windows", nullptr, false, 3.0f);
+				}
 				break;
 			default: break;
 			}

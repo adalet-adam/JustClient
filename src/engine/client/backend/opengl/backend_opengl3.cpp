@@ -583,6 +583,13 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 #endif
 	// bestclient
 	DestroyMotionBlurTexture();
+	if(m_PipBgTex != 0)
+	{
+		glDeleteTextures(1, &m_PipBgTex);
+		m_PipBgTex = 0;
+		m_PipBgTexW = 0;
+		m_PipBgTexH = 0;
+	}
 	// bestclient
 
 	for(int i = 0; i < (int)m_vTextures.size(); ++i)
@@ -1823,6 +1830,91 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_RenderQuadContainerAsSpriteMultipl
 
 // bestclient
 #include <game/client/components/bestclient/motion_blur_opengl.inl>
+
+void CCommandProcessorFragment_OpenGL3_3::Cmd_PipRoundedEnd(const CCommandBuffer::SCommand_PipRounded *pCommand)
+{
+	if(m_PipBgTex == 0 || m_PipBgTexW != pCommand->m_Width || m_PipBgTexH != pCommand->m_Height)
+		return;
+	const float X = (float)pCommand->m_X;
+	const float Y = (float)pCommand->m_Y;
+	const float W = (float)pCommand->m_Width;
+	const float H = (float)pCommand->m_Height;
+	const float Dw = (float)pCommand->m_DrawableWidth;
+	const float Dh = (float)pCommand->m_DrawableHeight;
+	const float R = std::min(pCommand->m_Radius, std::min(W * 0.5f, H * 0.5f));
+	if(R < 1.0f || Dw <= 0.0f || Dh <= 0.0f)
+		return;
+
+	if(m_LastClipEnable)
+	{
+		glDisable(GL_SCISSOR_TEST);
+		m_LastClipEnable = false;
+	}
+	glViewport(0, 0, pCommand->m_DrawableWidth, pCommand->m_DrawableHeight);
+	glDisable(GL_BLEND);
+	m_LastBlendMode = EBlendMode::NONE;
+
+	UseProgram(m_pPrimitiveProgramTextured);
+	const float aIdentityPos[8] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
+	glUniformMatrix4x2fv(m_pPrimitiveProgramTextured->m_LocPos, 1, true, aIdentityPos);
+	m_pPrimitiveProgramTextured->m_LastScreenTL = vec2(0.0f, 0.0f);
+	m_pPrimitiveProgramTextured->m_LastScreenBR = vec2(0.0f, 0.0f);
+
+	glActiveTexture(GL_TEXTURE0);
+	glBindSampler(0, 0);
+	glBindTexture(GL_TEXTURE_2D, m_PipBgTex);
+	glUniform1i(m_pPrimitiveProgramTextured->m_LocTextureSampler, 0);
+	m_pPrimitiveProgramTextured->m_LastTextureSampler = -1;
+
+	constexpr int Segs = 12;
+	constexpr int NumQuads = Segs * 4;
+	CCommandBuffer::SVertex aVerts[NumQuads * 4];
+	auto MakeVert = [&](float Px, float Py) {
+		CCommandBuffer::SVertex V{};
+		V.m_Pos = vec2((Px / Dw) * 2.0f - 1.0f, 1.0f - (Py / Dh) * 2.0f);
+		V.m_Tex = vec2((Px - X) / W, 1.0f - (Py - Y) / H);
+		V.m_Color = {255, 255, 255, 255};
+		return V;
+	};
+	int q = 0;
+	auto EmitCorner = [&](float Cx, float Cy, float P0x, float P0y, float P1x, float P1y) {
+		aVerts[q * 4 + 0] = MakeVert(Cx, Cy);
+		aVerts[q * 4 + 1] = MakeVert(P0x, P0y);
+		aVerts[q * 4 + 2] = MakeVert(P1x, P1y);
+		aVerts[q * 4 + 3] = MakeVert(P1x, P1y);
+		q++;
+	};
+
+	const float Step = (pi * 0.5f) / Segs;
+	for(int i = 0; i < Segs; ++i)
+	{
+		const float A0 = i * Step;
+		const float A1 = (i + 1) * Step;
+		const float Ox0 = (1.0f - std::cos(A0)) * R;
+		const float Oy0 = (1.0f - std::sin(A0)) * R;
+		const float Ox1 = (1.0f - std::cos(A1)) * R;
+		const float Oy1 = (1.0f - std::sin(A1)) * R;
+		EmitCorner(X, Y, X + Ox0, Y + Oy0, X + Ox1, Y + Oy1);
+		EmitCorner(X + W, Y, X + W - Ox0, Y + Oy0, X + W - Ox1, Y + Oy1);
+		EmitCorner(X, Y + H, X + Ox0, Y + H - Oy0, X + Ox1, Y + H - Oy1);
+		EmitCorner(X + W, Y + H, X + W - Ox0, Y + H - Oy0, X + W - Ox1, Y + H - Oy1);
+	}
+
+	UploadStreamBufferData(EPrimitiveType::QUADS, aVerts, sizeof(CCommandBuffer::SVertex), NumQuads);
+	BindVertexArray(m_aPrimitiveDrawVertexId[m_LastStreamBuffer]);
+	if(m_aLastIndexBufferBound[m_LastStreamBuffer] != m_QuadDrawIndexBufferId)
+	{
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_QuadDrawIndexBufferId);
+		m_aLastIndexBufferBound[m_LastStreamBuffer] = m_QuadDrawIndexBufferId;
+	}
+	glDrawElements(GL_TRIANGLES, NumQuads * 6, GL_UNSIGNED_INT, 0);
+	m_LastStreamBuffer = (m_LastStreamBuffer + 1 >= MAX_STREAM_BUFFER_COUNT ? 0 : m_LastStreamBuffer + 1);
+
+	glBindTexture(GL_TEXTURE_2D, 0);
+	m_LastTex2D = 0;
+	m_LastSampler0 = 0;
+	glViewport(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
+}
 // bestclient
 
 #endif

@@ -537,6 +537,12 @@ CHudEditor::SModuleVisual CHudEditor::GetModuleVisual(HudLayout::EModule Module)
 		Visual.m_Rect = GameClient()->m_Keystrokes.GetMouseHudEditorRect();
 		Visual.m_Rounding = 4.0f;
 		break;
+	case HudLayout::MODULE_PIP_CAMERA:
+	case HudLayout::MODULE_TP_PEEK:
+	case HudLayout::MODULE_FAIL_REPLAY:
+		Visual.m_Rect = GameClient()->m_JustClient.GetPipHudEditorRect(Module);
+		Visual.m_Rounding = 7.0f;
+		break;
 	default:
 		Visual.m_Rect = GetFallbackModuleRect(Module);
 		Visual.m_Rounding = 4.0f;
@@ -584,6 +590,9 @@ void CHudEditor::CollectModuleVisuals(SModuleVisual *pOut, int &Count) const
 	AddModule(HudLayout::MODULE_KEYSTROKES_KEYBOARD);
 	if(g_Config.m_BcKeystrokesStyle != 1)
 		AddModule(HudLayout::MODULE_KEYSTROKES_MOUSE);
+	AddModule(HudLayout::MODULE_PIP_CAMERA);
+	AddModule(HudLayout::MODULE_TP_PEEK);
+	AddModule(HudLayout::MODULE_FAIL_REPLAY);
 }
 
 HudLayout::EModule CHudEditor::HitTestModule(vec2 MousePos) const

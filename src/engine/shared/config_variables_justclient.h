@@ -43,6 +43,10 @@ MACRO_CONFIG_INT(JcMentionsInbox, jc_mentions_inbox, 1, 0, 1, CFGFLAG_CLIENT | C
 MACRO_CONFIG_INT(JcMentionsPin, jc_mentions_pin, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pin incoming mentions and whispers visibly above chat so spam cannot bury them")
 MACRO_CONFIG_INT(JcMentionsPinSec, jc_mentions_pin_sec, 15, 3, 60, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many seconds pinned mentions and whispers stay visible above chat")
 MACRO_CONFIG_INT(JcMenuFriendLobby, jc_menu_friend_lobby, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show interactive DDNet map with online friends in the main menu (double-click a friend to join)")
+MACRO_CONFIG_STR(JcMenuPortal1, jc_menu_portal1, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Favorite server address assigned to Main Menu Portal 1")
+MACRO_CONFIG_STR(JcMenuPortal2, jc_menu_portal2, 128, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Favorite server address assigned to Main Menu Portal 2")
+MACRO_CONFIG_STR(JcMenuPortal1Name, jc_menu_portal1_name, 32, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom display name for Main Menu Portal 1 (empty = default)")
+MACRO_CONFIG_STR(JcMenuPortal2Name, jc_menu_portal2_name, 32, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom display name for Main Menu Portal 2 (empty = default)")
 
 // Visual FX & Trajectory
 MACRO_CONFIG_INT(JcFreezeTrajectory, jc_freeze_trajectory, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show last 1.5s movement path, jump markers, and hook beam briefly after freezing")
@@ -68,3 +72,23 @@ MACRO_CONFIG_INT(JcSndVolOwnHammer, jc_snd_vol_own_hammer, 100, 0, 100, CFGFLAG_
 MACRO_CONFIG_INT(JcSndVolFreeze, jc_snd_vol_freeze, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Freeze/unfreeze sound volume percent")
 MACRO_CONFIG_INT(JcSndVolOthers, jc_snd_vol_others, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Other players' world sound volume percent")
 MACRO_CONFIG_INT(JcSndVolChat, jc_snd_vol_chat, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Chat and highlight sound volume percent")
+
+// Picture-in-Picture (PiP) Second Camera
+MACRO_CONFIG_INT(JcPipCam, jc_pip_cam, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable live Picture-in-Picture second camera for dummy or teammate")
+MACRO_CONFIG_INT(JcPipMode, jc_pip_mode, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "PiP target mode (0 = auto dummy/team, 1 = dummy only, 2 = nearest team/friend, 3 = player name)")
+MACRO_CONFIG_STR(JcPipTarget, jc_pip_target, 32, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Player name tracked by PiP camera when jc_pip_mode is 3")
+MACRO_CONFIG_INT(JcPipCorner, jc_pip_corner, 0, 0, 3, CFGFLAG_CLIENT | CFGFLAG_SAVE, "PiP corner position (0 = top-right, 1 = bottom-right, 2 = bottom-left, 3 = top-left)")
+MACRO_CONFIG_INT(JcPipSize, jc_pip_size, 24, 15, 45, CFGFLAG_CLIENT | CFGFLAG_SAVE, "PiP window width in percent of screen width")
+MACRO_CONFIG_INT(JcPipZoom, jc_pip_zoom, 90, 50, 250, CFGFLAG_CLIENT | CFGFLAG_SAVE, "PiP camera zoom percent (higher = wider field of view)")
+MACRO_CONFIG_INT(JcPipFreezeAlert, jc_pip_freeze_alert, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Pulse a frost-red alert border on the PiP window when the tracked player freezes")
+
+// Teleporter Live Exit Peek & Switch-to-Door X-Ray
+MACRO_CONFIG_INT(JcTpPeek, jc_tp_peek, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Live PiP preview of teleporter exit when near or aiming at a teleporter (0 = off, 1 = near or aim, 2 = aim only)")
+MACRO_CONFIG_INT(JcTpPeekSize, jc_tp_peek_size, 21, 14, 36, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Teleporter Exit Peek PiP width in percent of screen width")
+MACRO_CONFIG_INT(JcSwitchXray, jc_switch_xray, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Draw glowing X-Ray connections between switches and their doors/targets (0 = off, 1 = near/aim, 2 = always in view)")
+
+// Instant In-Game Slow-Mo Fail Replay PiP
+MACRO_CONFIG_INT(JcFailReplay, jc_fail_replay, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "In-game slow-motion fail replay PiP without leaving server (0 = off, 1 = manual jc_fail_replay, 2 = auto on freeze)")
+MACRO_CONFIG_INT(JcFailReplaySpeed, jc_fail_replay_speed, 35, 15, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Fail Replay PiP playback speed percent (35 = 0.35x slow-mo)")
+MACRO_CONFIG_INT(JcFailReplaySec, jc_fail_replay_sec, 4, 2, 6, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many seconds to replay in Fail Replay PiP")
+MACRO_CONFIG_INT(JcFailReplaySize, jc_fail_replay_size, 26, 18, 42, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Fail Replay PiP width in percent of screen width")

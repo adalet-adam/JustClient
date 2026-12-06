@@ -57,6 +57,119 @@ void CCommandProcessorFragment_OpenGL::Cmd_Update_Viewport(const CCommandBuffer:
 	glViewport(m_ViewportX, m_ViewportY, pCommand->m_Width, pCommand->m_Height);
 }
 
+void CCommandProcessorFragment_OpenGL::Cmd_PipRoundedBegin(const CCommandBuffer::SCommand_PipRounded *pCommand)
+{
+	const int W = pCommand->m_Width;
+	const int H = pCommand->m_Height;
+	if(W <= 0 || H <= 0)
+		return;
+	const int GlY = pCommand->m_DrawableHeight - pCommand->m_Y - H;
+	if(pCommand->m_X < 0 || GlY < 0 || pCommand->m_X + W > pCommand->m_DrawableWidth || GlY + H > pCommand->m_DrawableHeight)
+		return;
+
+	if(m_PipBgTex == 0)
+	{
+		glGenTextures(1, &m_PipBgTex);
+		m_PipBgTexW = 0;
+		m_PipBgTexH = 0;
+	}
+	glBindTexture(GL_TEXTURE_2D, m_PipBgTex);
+	if(m_PipBgTexW != W || m_PipBgTexH != H)
+	{
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, W, H, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+		m_PipBgTexW = W;
+		m_PipBgTexH = H;
+	}
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pCommand->m_X, GlY, W, H);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	m_LastTex2D = 0;
+}
+
+void CCommandProcessorFragment_OpenGL::Cmd_PipRoundedEnd(const CCommandBuffer::SCommand_PipRounded *pCommand)
+{
+#ifndef BACKEND_AS_OPENGL_ES
+	if(m_PipBgTex == 0 || m_PipBgTexW != pCommand->m_Width || m_PipBgTexH != pCommand->m_Height)
+		return;
+	const float X = (float)pCommand->m_X;
+	const float Y = (float)pCommand->m_Y;
+	const float W = (float)pCommand->m_Width;
+	const float H = (float)pCommand->m_Height;
+	const float R = std::min(pCommand->m_Radius, std::min(W * 0.5f, H * 0.5f));
+	if(R < 1.0f || pCommand->m_DrawableWidth <= 0 || pCommand->m_DrawableHeight <= 0)
+		return;
+
+	if(m_LastClipEnable)
+	{
+		glDisable(GL_SCISSOR_TEST);
+		m_LastClipEnable = false;
+	}
+	glViewport(0, 0, pCommand->m_DrawableWidth, pCommand->m_DrawableHeight);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	glOrtho(0.0, (double)pCommand->m_DrawableWidth, (double)pCommand->m_DrawableHeight, 0.0, -1.0, 1.0);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	glDisable(GL_BLEND);
+	m_LastBlendMode = EBlendMode::NONE;
+	glEnable(GL_TEXTURE_2D);
+	glBindTexture(GL_TEXTURE_2D, m_PipBgTex);
+	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+
+	auto EmitVert = [&](float Px, float Py) {
+		const float U = (Px - X) / W;
+		const float V = 1.0f - (Py - Y) / H;
+		glTexCoord2f(U, V);
+		glVertex2f(Px, Py);
+	};
+
+	constexpr int Segs = 12;
+	const float Step = (pi * 0.5f) / Segs;
+	glBegin(GL_TRIANGLES);
+	for(int i = 0; i < Segs; ++i)
+	{
+		const float A0 = i * Step;
+		const float A1 = (i + 1) * Step;
+		const float Ox0 = (1.0f - std::cos(A0)) * R;
+		const float Oy0 = (1.0f - std::sin(A0)) * R;
+		const float Ox1 = (1.0f - std::cos(A1)) * R;
+		const float Oy1 = (1.0f - std::sin(A1)) * R;
+		// Top-left
+		EmitVert(X, Y);
+		EmitVert(X + Ox0, Y + Oy0);
+		EmitVert(X + Ox1, Y + Oy1);
+		// Top-right
+		EmitVert(X + W, Y);
+		EmitVert(X + W - Ox0, Y + Oy0);
+		EmitVert(X + W - Ox1, Y + Oy1);
+		// Bottom-left
+		EmitVert(X, Y + H);
+		EmitVert(X + Ox0, Y + H - Oy0);
+		EmitVert(X + Ox1, Y + H - Oy1);
+		// Bottom-right
+		EmitVert(X + W, Y + H);
+		EmitVert(X + W - Ox0, Y + H - Oy0);
+		EmitVert(X + W - Ox1, Y + H - Oy1);
+	}
+	glEnd();
+
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
+	m_LastTex2D = 0;
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glViewport(m_ViewportX, m_ViewportY, m_CanvasWidth, m_CanvasHeight);
+#endif
+}
+
 size_t CCommandProcessorFragment_OpenGL::GLFormatToPixelSize(int GLFormat)
 {
 	switch(GLFormat)
@@ -1134,6 +1247,12 @@ ERunCommandReturnTypes CCommandProcessorFragment_OpenGL::RunCommand(const CComma
 		break;
 	case CCommandBuffer::CMD_UPDATE_VIEWPORT:
 		Cmd_Update_Viewport(static_cast<const CCommandBuffer::SCommand_Update_Viewport *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_PIP_ROUNDED_BEGIN:
+		Cmd_PipRoundedBegin(static_cast<const CCommandBuffer::SCommand_PipRounded *>(pBaseCommand));
+		break;
+	case CCommandBuffer::CMD_PIP_ROUNDED_END:
+		Cmd_PipRoundedEnd(static_cast<const CCommandBuffer::SCommand_PipRounded *>(pBaseCommand));
 		break;
 
 	case CCommandBuffer::CMD_CREATE_BUFFER_OBJECT: Cmd_CreateBufferObject(static_cast<const CCommandBuffer::SCommand_CreateBufferObject *>(pBaseCommand)); break;

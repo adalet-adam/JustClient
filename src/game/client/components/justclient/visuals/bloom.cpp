@@ -46,14 +46,14 @@
 
 void CJustClient::AddBloomPoint(vec2 Pos, float Radius, ColorRGBA Color, float CoreAlpha, float HaloAlpha)
 {
-	if(!g_Config.m_JcBloom || m_vBloomPoints.size() >= 512)
+	if(m_InPipRender || !g_Config.m_JcBloom || m_vBloomPoints.size() >= 512)
 		return;
 	m_vBloomPoints.push_back({Pos, Radius, Color, CoreAlpha, HaloAlpha});
 }
 
 void CJustClient::AddBloomBeam(vec2 From, vec2 To, float CoreHalfW, float HaloHalfW, ColorRGBA Color, float CoreAlpha, float HaloAlpha)
 {
-	if(!g_Config.m_JcBloom || m_vBloomBeams.size() >= 256)
+	if(m_InPipRender || !g_Config.m_JcBloom || m_vBloomBeams.size() >= 256)
 		return;
 	m_vBloomBeams.push_back({From, To, CoreHalfW, HaloHalfW, Color, CoreAlpha, HaloAlpha});
 }
