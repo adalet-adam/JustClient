@@ -3195,7 +3195,7 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 	const bool InputsEnabled = InputsMode != BC_INPUTS_OFF;
 	const bool InputsBestMode = InputsMode == BC_INPUTS_BEST;
 	const bool InputsJustMode = InputsMode == BC_INPUTS_JUST;
-	const float InputsModeFieldsHeight = (InputsBestMode ? 6.0f : (InputsJustMode ? 3.0f : 2.0f)) * (MarginSmall + LineSize);
+	const float InputsModeFieldsHeight = (InputsBestMode ? 6.0f : (InputsJustMode ? (g_Config.m_JcJustInputAuto ? 2.0f : 4.0f) : 2.0f)) * (MarginSmall + LineSize);
 	const float InputsExpandedTargetHeight = (MarginSmall + LineSize) + InputsModeFieldsHeight;
 	const float InputsExpandedHeight = BC_MODULE_REVEAL(InputsEnabled, InputsExpandedTargetHeight, Client()->RenderFrameTime());
 	const float InputsHeaderHeight = LineSize + MarginSmall + LineSize;
@@ -3389,12 +3389,19 @@ void CMenus::RenderSettingsBestClientGameplay(CUIRect MainView)
 		else if(InputsMode == BC_INPUTS_JUST)
 		{
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
-			InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
-			DoTickAmountSlider(&g_Config.m_JcJustInputAmount, &Button, BcLocalize("Just offset"), 0, 150);
+			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);
+			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_JcJustInputAuto, BcLocalize("Auto-tune (ping & jitter)"), &g_Config.m_JcJustInputAuto, &Content, LineSize);
 
-			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
-			InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
-			Ui()->DoScrollbarOption(&g_Config.m_JcJustInputErrorDecay, &g_Config.m_JcJustInputErrorDecay, &Button, BcLocalize("Anti-teleport decay"), 0, 150, &CUi::ms_LinearScrollbarScale, 0, " ms");
+			if(!g_Config.m_JcJustInputAuto)
+			{
+				InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+				InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
+				DoTickAmountSlider(&g_Config.m_JcJustInputAmount, &Button, BcLocalize("Just offset"), 0, 150);
+
+				InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
+				InputsBlock.HSplitTop(LineSize, &Button, &InputsBlock);
+				Ui()->DoScrollbarOption(&g_Config.m_JcJustInputErrorDecay, &g_Config.m_JcJustInputErrorDecay, &Button, BcLocalize("Anti-teleport decay"), 0, 150, &CUi::ms_LinearScrollbarScale, 0, " ms");
+			}
 
 			InputsBlock.HSplitTop(MarginSmall, nullptr, &InputsBlock);
 			InputsBlock.HSplitTop(LineSize, &Content, &InputsBlock);

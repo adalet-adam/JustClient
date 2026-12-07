@@ -7,6 +7,11 @@
 namespace BcInputs
 {
 	float EffectiveOffsetTicks();
+	float JustEffectiveErrorDecayMs();
+	void UpdateJustAdaptive(float PingMs, float JitterMs, float DtSec);
+	void ResetJustAdaptive();
+	float JustLivePingMs();
+	float JustLiveJitterMs();
 
 	int PredictionTicks(float OffsetTicks);
 	int PredictionTicksOthers(float OffsetTicks);

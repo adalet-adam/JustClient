@@ -22,6 +22,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/inputs.h>
 #include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/camera.h>
@@ -119,6 +120,9 @@ void CJustClient::OnReset()
 	m_LastSnapGameTick = -1;
 	m_AvgPing = 0.0f;
 	m_PingJitter = 0.0f;
+	m_SnapJitterMs = 0.0f;
+	m_LastInstantUnfreezeTick = -1;
+	BcInputs::ResetJustAdaptive();
 	m_LagBadgeExpire = 0;
 	m_WasFrozenNormal = false;
 	m_WasFrozenPractice = false;
@@ -137,12 +141,14 @@ void CJustClient::OnReset()
 	m_ShakePhase = 0.0f;
 	ResetPipState();
 	ResetFailReplayBuffer();
+	ResetRopeHooks();
 }
 
 void CJustClient::OnMapLoad()
 {
 	RebuildSwitchXrayCache();
 	ResetFailReplayBuffer();
+	ResetRopeHooks();
 	m_LastTeleCheckpoint = 0;
 	const char *pMap = GameClient()->Map()->BaseName();
 	if(pMap && pMap[0] != '\0')
@@ -170,6 +176,7 @@ void CJustClient::OnMapLoad()
 
 void CJustClient::OnStateChange(int NewState, int OldState)
 {
+	OnDiscordRpcStateChange(NewState, OldState);
 	if(NewState == IClient::STATE_ONLINE)
 	{
 		m_CrashRestoreAvailable = false;
@@ -189,6 +196,8 @@ void CJustClient::OnStateChange(int NewState, int OldState)
 		{
 			ClearSessionLock();
 		}
+		BcInputs::ResetJustAdaptive();
+		m_LastInstantUnfreezeTick = -1;
 	}
 }
 
@@ -200,6 +209,7 @@ void CJustClient::OnShutdown()
 	SavePlayerNotes();
 	SaveServerHistory();
 	SaveServerTags();
+	ShutdownDiscordRpc();
 	if(m_GlowTex.IsValid())
 		Graphics()->UnloadTexture(&m_GlowTex);
 	if(m_RingTex.IsValid())
@@ -239,6 +249,7 @@ void CJustClient::OnUpdate()
 	UpdateAutoJoin();
 	UpdateKogAutoLogin();
 	UpdateClipboardConnect();
+	UpdateDiscordRpc();
 
 	if(m_PendingClipRefreshTime > 0 && time_get() >= m_PendingClipRefreshTime)
 	{
@@ -261,6 +272,7 @@ void CJustClient::RenderWorldEffects()
 	RenderFreezeHeatmap();
 	RenderFreezeTrajectory();
 	RenderSwitchXrayWorld();
+	RenderRopeHookRecoils();
 	RenderWorldFx();
 	RenderBloomPass();
 	Graphics()->MapScreen(PrevScreen);

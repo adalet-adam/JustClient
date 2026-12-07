@@ -583,7 +583,7 @@ void CPlayers::RenderHook(
 	else
 	{
 		HookPos = mix(vec2(Prev.m_HookX, Prev.m_HookY), vec2(Player.m_HookX, Player.m_HookY), Intra);
-		// bestclient: synchronize flying/retracting hook tip with fast input visual offset
+		// JustClient: synchronize flying/retracting hook tip 1:1 with tee prediction + micro extrapolation lead
 		if(g_Config.m_JcFastVisualHook &&
 			ClientId == GameClient()->m_Snap.m_LocalClientId &&
 			GameClient()->m_aClients[ClientId].m_IsPredicted &&
@@ -591,17 +591,22 @@ void CPlayers::RenderHook(
 			Client()->State() == IClient::STATE_ONLINE &&
 			(Player.m_HookState == HOOK_FLYING || Player.m_HookState == HOOK_RETRACTED))
 		{
-			const float FastOffset = std::min(BcInputs::EffectiveOffsetTicks(), 1.0f);
-			if(FastOffset > 0.001f)
+			const float HookExtra = GameClient()->LocalHookExtraTicks();
+			if(std::abs(HookExtra) > 0.001f)
 			{
+				const vec2 PrevHookPos = vec2(Prev.m_HookX, Prev.m_HookY);
 				const vec2 HookStep = vec2(Player.m_HookX - Prev.m_HookX, Player.m_HookY - Prev.m_HookY);
 				if(length(HookStep) > 0.5f && length(HookStep) < 256.0f)
 				{
-					vec2 TargetHookPos = HookPos + HookStep * FastOffset;
-					vec2 HitPos = TargetHookPos;
-					vec2 BeforeHit = TargetHookPos;
-					if(Collision()->IntersectLine(HookPos, TargetHookPos, &HitPos, &BeforeHit) != 0)
-						TargetHookPos = HitPos;
+					const float ShiftedIntra = std::clamp(Intra + HookExtra, 0.0f, 2.0f);
+					vec2 TargetHookPos = PrevHookPos + HookStep * ShiftedIntra;
+					if(ShiftedIntra > 1.0f)
+					{
+						vec2 HitPos = TargetHookPos;
+						vec2 BeforeHit = TargetHookPos;
+						if(Collision()->IntersectLine(HookPos, TargetHookPos, &HitPos, &BeforeHit) != 0)
+							TargetHookPos = HitPos;
+					}
 					HookPos = TargetHookPos;
 				}
 			}
@@ -628,6 +633,29 @@ void CPlayers::RenderHook(
 		return;
 	}
 	// bestclient
+
+	// JustClient: Real Verlet Rope Hook Physics (visual-only, 100% authentic hook sprites)
+	{
+		ColorRGBA HookTint(1.0f, 1.0f, 1.0f, Alpha);
+		if(ClientId < 0)
+			HookTint.a = 0.5f;
+		const bool DontOthers = !g_Config.m_TcRainbowOthers && !Local;
+		if(g_Config.m_TcRainbowHook && !DontOthers)
+			HookTint = GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha);
+		const int HeadOffset = NUM_WEAPONS * 2 + 2;
+		const int ChainOffset = HeadOffset + 1;
+		vec2 RopeHandDir = normalize(HookPos - Pos);
+		if(GameClient()->m_JustClient.RenderVerletRopeHook(ClientId, Pos, HookPos, Player.m_HookState, Alpha, m_WeaponEmoteQuadContainerIndex, HeadOffset, ChainOffset, HookTint, RopeHandDir))
+		{
+			Graphics()->QuadsSetRotation(0);
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			if(g_Config.m_TcRainbowHook && !DontOthers)
+				Graphics()->SetColor(GameClient()->m_Rainbow.m_RainbowColor.WithAlpha(Alpha));
+			GameClient()->m_HookRope.RenderOverlay(ClientId, Pos, HookPos, Player.m_HookState, Alpha);
+			RenderHand(&RenderInfo, Position, RopeHandDir, -pi / 2, vec2(20, 0) * (RenderInfo.m_Size / 64.0f), Alpha);
+			return;
+		}
+	}
 
 	float d = distance(Pos, HookPos);
 	vec2 Dir = normalize(Pos - HookPos);
@@ -781,7 +809,7 @@ void CPlayers::RenderPlayer(
 	if(ClientId >= 0 && GameClient()->m_aClients[ClientId].m_IsPredictedLocal && GameClient()->AntiPingGunfire())
 	{
 		PredictLocalWeapons = true;
-		const float FastAttackOffset = (g_Config.m_JcFastVisualHook && ClientId == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
+		const float FastAttackOffset = (ClientId == GameClient()->m_Snap.m_LocalClientId) ? GameClient()->LocalVisualLeadTicks() : 0.0f;
 		AttackTime = (Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastAttackOffset + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
 		LastAttackTime = (s_LastPredIntraTick + FastAttackOffset + (Client()->PredGameTick(g_Config.m_ClDummy) - 1 - Player.m_AttackTick)) / (float)Client()->GameTickSpeed();
 	}

@@ -26,10 +26,19 @@ inline float BcMotionBlurAdvanceFrameTime(int64_t &LastTime)
 
 inline float BcMotionBlurPersistence(float RefAlpha60, float FrameTime)
 {
-	RefAlpha60 = std::clamp(RefAlpha60, 0.0f, 0.999f);
+	RefAlpha60 = std::clamp(RefAlpha60, 0.0f, 0.49f);
 	if(RefAlpha60 <= 0.0f)
 		return 0.0f;
-	return std::pow(RefAlpha60, FrameTime * 60.0f);
+	// Strictly <= 0.49 guarantees (1 - alpha) > 0.50 so every 8-bit UNORM pixel converges
+	// to the exact new frame with ZERO permanent burn-in / ghost trails!
+	return std::min(std::pow(RefAlpha60, FrameTime * 60.0f), 0.49f);
+}
+
+inline float BcMotionBlurBlendAlpha()
+{
+	const float StrengthT = std::clamp(g_Config.m_BcMotionBlurStrength / 95.0f, 0.0f, 1.0f);
+	// Linear 0..0.49 (0..125/255): smooth responsive slider at any FPS with zero 8-bit burn-in
+	return StrengthT * 0.49f;
 }
 
 #endif

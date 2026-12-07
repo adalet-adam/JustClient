@@ -165,20 +165,13 @@ void FrameBlendImageBarrier(VkCommandBuffer &CommandBuffer, VkImage Image, VkIma
 	if(!FrameBlendImage.m_Valid)
 		return true;
 
-	const float TotalBlendStrength = (g_Config.m_BcMotionBlurStrength / 95.0f) * 4.0f;
-	if(TotalBlendStrength <= 0.0f)
-		return true;
-	constexpr float MaxBlendAlphaPerPass = 0.85f;
-	const int RefPassCount = std::max(1, (int)std::ceil(TotalBlendStrength / MaxBlendAlphaPerPass));
-	const float RefAlphaPerPass = TotalBlendStrength / (float)RefPassCount;
-	const float RefAlpha60 = 1.0f - std::pow(1.0f - RefAlphaPerPass, RefPassCount);
-	const float FrameTime = BcMotionBlurAdvanceFrameTime(m_FrameBlendLastTime);
-	const float EffectiveAlpha = BcMotionBlurPersistence(RefAlpha60, FrameTime);
-	if(EffectiveAlpha <= 0.0f)
+	(void)BcMotionBlurAdvanceFrameTime(m_FrameBlendLastTime);
+	const float EffectiveAlpha = BcMotionBlurBlendAlpha();
+	if(EffectiveAlpha <= 0.005f)
 		return true;
 
-	const int BlendPassCount = std::max(1, (int)std::ceil(std::log(1.0f - EffectiveAlpha) / std::log(1.0f - MaxBlendAlphaPerPass)));
-	const float BlendAlphaPerPass = 1.0f - std::pow(1.0f - EffectiveAlpha, 1.0f / (float)BlendPassCount);
+	const int BlendPassCount = 1;
+	const float BlendAlphaPerPass = EffectiveAlpha;
 
 	const bool UseSecondaryCommandBuffer = m_ThreadCount > 1 && !m_ForceInlineRestOfFrame;
 	VkCommandBuffer CommandBuffer = MainCommandBuffer;

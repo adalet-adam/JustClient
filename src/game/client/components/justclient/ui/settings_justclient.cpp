@@ -10,6 +10,7 @@
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
 
+#include <game/client/components/bestclient/inputs.h>
 #include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/bestclient/ui_theme/settings_nav.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
@@ -992,6 +993,22 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 			AddCheck(SpBody, false, SpBottom, &g_Config.m_JcSpeedPullOthers, "Show on Other Players", &g_Config.m_JcSpeedPullOthers);
 		}
 
+		// Visuals — Left Box 1b: Rope Hook Physics (animated reveal)
+		static float s_RopeHookPhase = 1.0f;
+		const float RopeHookSubH = BCUiAnimations::ModuleReveal(s_RopeHookPhase, g_Config.m_JcRopeHook != 0, 3.0f * (LineSize + MarginSmall), Dt);
+		CUIRect RhBody;
+		float RhBottom = 0.0f;
+		BeginRegion(LeftCol, RowsH(1) + RopeHookSubH, "Rope Hook Physics", RhBody, RhBottom);
+		AddCheck(RhBody, true, RhBottom, &g_Config.m_JcRopeHook, "Verlet Rope Hook", &g_Config.m_JcRopeHook,
+			"Simulates real 240Hz rope physics on the grappling hook chain: launch whip, latch snap-twang, gravity slack sag, and wall drape (100% visual, identical hitbox).");
+		if(RopeHookSubH > 4.0f)
+		{
+			AddSlider(RhBody, false, RhBottom, &g_Config.m_JcRopeHookStrength, &g_Config.m_JcRopeHookStrength, "Physics Intensity", 25, 200, "%");
+			AddCheck(RhBody, false, RhBottom, &g_Config.m_JcRopeHookRecoil, "Elastic Release Recoil", &g_Config.m_JcRopeHookRecoil,
+				"Whips the released hook chain smoothly back into your hand instead of vanishing instantly.");
+			AddCheck(RhBody, false, RhBottom, &g_Config.m_JcRopeHookOthers, "Show on Other Players", &g_Config.m_JcRopeHookOthers);
+		}
+
 		// Visuals — Left Box 2: Effects (Camera Shake slider smoothly reveals)
 		static float s_ShakePhase = 0.0f;
 		const float ShakeSubH = BCUiAnimations::ModuleReveal(s_ShakePhase, g_Config.m_JcMicroShake != 0, LineSize + MarginSmall, Dt);
@@ -1256,8 +1273,10 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 	{
 		// Gameplay — Left Box 1: Just Input (sub-options smoothly reveal)
 		const bool JustActive = g_Config.m_BcInputs == BC_INPUTS_JUST;
+		const bool JustAuto = g_Config.m_JcJustInputAuto != 0;
 		static float s_JustInputPhase = 0.0f;
-		const float JustSubH = BCUiAnimations::ModuleReveal(s_JustInputPhase, JustActive, 3.0f * (LineSize + MarginSmall), Dt);
+		const float JustSubRows = JustAuto ? 3.0f : 4.0f;
+		const float JustSubH = BCUiAnimations::ModuleReveal(s_JustInputPhase, JustActive, JustSubRows * (LineSize + MarginSmall), Dt);
 		CUIRect JustBody;
 		float JustBottom = 0.0f;
 		BeginRegion(LeftCol, RowsH(1) + JustSubH, "Just Input", JustBody, JustBottom);
@@ -1274,17 +1293,41 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 		}
 		if(JustSubH > 4.0f)
 		{
-			CUIRect Row;
-			if(NextRow(JustBody, false, JustBottom, Row))
+			AddCheck(JustBody, false, JustBottom, &g_Config.m_JcJustInputAuto, "Auto-Tune (Ping & Jitter)", &g_Config.m_JcJustInputAuto,
+				"Automatically adapts Prediction Offset and Teleport Smoothing to your live ping and network jitter.");
+			if(JustAuto)
 			{
-				DoTickAmountSlider(&g_Config.m_JcJustInputAmount, &Row, "Prediction Offset", 0, 150);
-				BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcJustInputAmount, &Row);
-				AttachTooltip(&g_Config.m_JcJustInputAmount, Row, "Fine-tunes prediction timing in ticks. Default 1.00 works best for most pings.");
+				CUIRect Row;
+				if(NextRow(JustBody, false, JustBottom, Row))
+				{
+					char aLiveBuf[96];
+					const float LiveOff = BcInputs::EffectiveOffsetTicks();
+					const float LiveDecay = BcInputs::JustEffectiveErrorDecayMs();
+					const float LivePing = BcInputs::JustLivePingMs();
+					const float LiveJitter = BcInputs::JustLiveJitterMs();
+					if(Client()->State() == IClient::STATE_ONLINE && LivePing > 0.5f)
+						str_format(aLiveBuf, sizeof(aLiveBuf), "Live Auto: %.2ft  |  %.0f ms  (%.0fms ping, ±%.0fms)", LiveOff, LiveDecay, LivePing, LiveJitter);
+					else
+						str_format(aLiveBuf, sizeof(aLiveBuf), "Live Auto: %.2ft  |  %.0f ms  (adapts in-game)", LiveOff, LiveDecay);
+					SLabelProperties LiveProps;
+					LiveProps.SetColor(ColorRGBA(0.68f, 0.88f, 1.0f, 0.92f));
+					Ui()->DoLabel(&Row, aLiveBuf, 11.5f, TEXTALIGN_ML, LiveProps);
+				}
 			}
-			AddSlider(JustBody, false, JustBottom, &g_Config.m_JcJustInputErrorDecay, &g_Config.m_JcJustInputErrorDecay, "Teleport Smoothing", 0, 150, " ms",
-				"Smoothly blends small prediction corrections over this duration to prevent sudden snaps.");
+			else
+			{
+				CUIRect Row;
+				if(NextRow(JustBody, false, JustBottom, Row))
+				{
+					DoTickAmountSlider(&g_Config.m_JcJustInputAmount, &Row, "Prediction Offset", 0, 150);
+					BestClientSettingsSearch::DrawItemHighlight(&g_Config.m_JcJustInputAmount, &Row);
+					AttachTooltip(&g_Config.m_JcJustInputAmount, Row, "Fine-tunes prediction timing in ticks. Default 1.00 works best for most pings.");
+				}
+				AddSlider(JustBody, false, JustBottom, &g_Config.m_JcJustInputErrorDecay, &g_Config.m_JcJustInputErrorDecay, "Teleport Smoothing", 0, 150, " ms",
+					"Smoothly blends small prediction corrections over this duration to prevent sudden snaps.");
+			}
 			AddCheck(JustBody, false, JustBottom, &g_Config.m_JcJustInputOthers, "Apply to Other Players", &g_Config.m_JcJustInputOthers,
-				"Applies Just Input smoothing to other tees as well.");
+				"Applies Just Input prediction and short (15-28 ms) anti-teleport smoothing to other tees.");
 		}
 
 		// Gameplay — Left Box 2: Input & Latency
@@ -1302,9 +1345,9 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 		AddSlider(InpBody, false, InpBottom, &g_Config.m_JcVisualExtrapMs, &g_Config.m_JcVisualExtrapMs, "Micro Extrapolation", 0, 15, " ms",
 			"Visually projects your tee a few milliseconds forward safely against walls for snappier feel.");
 		AddCheck(InpBody, false, InpBottom, &g_Config.m_JcFastVisualHook, "Instant Hook & Shots", &g_Config.m_JcFastVisualHook,
-			"Syncs hook tip, hammer, and shots visually with your input timing instead of waiting for the next tick.");
+			"Syncs hook tip, hammer, projectiles, and lasers 1:1 with your tee's prediction and micro extrapolation lead.");
 		AddCheck(InpBody, false, InpBottom, &g_Config.m_JcInstantEvents, "Instant Sounds & Effects", &g_Config.m_JcInstantEvents,
-			"Plays predicted jump and hook sounds immediately without waiting for the 50 Hz tick boundary.");
+			"Plays predicted jump, hook, hammer, weapon, and freeze/unfreeze feedback immediately without double-play.");
 
 		// Gameplay — Left Box 3: Instant Slow-Mo Fail Replay PiP
 		static float s_FailReplayPhase = 1.0f;
@@ -1398,9 +1441,11 @@ void CMenus::RenderSettingsJustClient(CUIRect MainView)
 		const float PinSubH = BCUiAnimations::ModuleReveal(s_PinPhase, g_Config.m_JcMentionsPin != 0, LineSize + MarginSmall, Dt);
 		CUIRect QolBody;
 		float QolBottom = 0.0f;
-		BeginRegion(RightCol, RowsH(9) + PinSubH, "Quality of Life", QolBody, QolBottom);
+		BeginRegion(RightCol, RowsH(10) + PinSubH, "Quality of Life", QolBody, QolBottom);
 		AddCheck(QolBody, true, QolBottom, &g_Config.m_JcMenuFriendLobby, "Main Menu Friend Map", &g_Config.m_JcMenuFriendLobby,
 			"Shows a live DDNet map in the main menu with online friends. Double-click a friend to join their server.");
+		AddCheck(QolBody, false, QolBottom, &g_Config.m_JcDiscordRpc, "Discord Rich Presence", &g_Config.m_JcDiscordRpc,
+			"Displays your current server, player count, and elapsed server time in Discord (configure jc_discord_app_id / jc_discord_large_image in Config tab).");
 		AddCheck(QolBody, false, QolBottom, &g_Config.m_JcMentionsPin, "Pin Mentions in Chat", &g_Config.m_JcMentionsPin,
 			"Keeps mentions and whispers stuck at the top of chat if spam would push them off-screen.");
 		if(PinSubH > 4.0f)

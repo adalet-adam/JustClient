@@ -22,6 +22,7 @@
 #include <generated/protocol.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/bestclient/inputs.h>
 #include <game/client/components/bestclient/settings_search.h>
 #include <game/client/components/bestclient/ui_theme/style.h>
 #include <game/client/components/camera.h>
@@ -44,9 +45,20 @@
 #include <cmath>
 #include <cstring>
 
+void CJustClient::TriggerInstantUnfreezeFx(vec2 Pos, int Tick)
+{
+	if(!g_Config.m_JcShockwaveFx)
+		return;
+	if(Tick == m_LastInstantUnfreezeTick)
+		return;
+	m_LastInstantUnfreezeTick = Tick;
+	SpawnShockwave(Pos, 10.0f, 56.0f, 0.34f, ColorRGBA(0.45f, 0.88f, 1.0f, 0.78f));
+	SpawnSparks(Pos, 10, 70.0f, 220.0f, 7.0f, 0.42f, ColorRGBA(0.60f, 0.94f, 1.0f, 0.90f), 320.0f, true);
+}
+
 void CJustClient::UpdateLagMetrics()
 {
-	if(!g_Config.m_JcLagDetector || Client()->State() != IClient::STATE_ONLINE)
+	if(Client()->State() != IClient::STATE_ONLINE)
 		return;
 
 	const int64_t Now = time_get();
@@ -72,36 +84,48 @@ void CJustClient::UpdateLagMetrics()
 			m_Session.m_AvgPingMs = m_Session.m_AvgPingMs * 0.98f + CurrentPing * 0.02f;
 	}
 
+	float SnapDtSec = 0.02f;
 	if(m_LastSnapTime > 0 && GameTick > m_LastSnapGameTick)
 	{
 		const float SnapGapMs = (Now - m_LastSnapTime) * 1000.0f / (float)Freq;
 		const int TickStep = GameTick - m_LastSnapGameTick;
+		SnapDtSec = std::clamp(SnapGapMs / 1000.0f, 0.005f, 0.25f);
 
-		if(TickStep >= 4 || SnapGapMs > 110.0f)
+		const float ExpectedMs = TickStep * (1000.0f / (float)std::max(Client()->GameTickSpeed(), 1));
+		const float IntervalJitter = std::clamp(std::abs(SnapGapMs - ExpectedMs), 0.0f, 120.0f);
+		m_SnapJitterMs = m_SnapJitterMs * 0.88f + IntervalJitter * 0.12f;
+
+		if(g_Config.m_JcLagDetector)
 		{
-			char aBuf[64];
-			if(m_PingJitter < 15.0f && SnapGapMs > 90.0f && TickStep <= 2)
+			if(TickStep >= 4 || SnapGapMs > 110.0f)
 			{
-				str_format(aBuf, sizeof(aBuf), "SERVER LAG  %.0fms", SnapGapMs);
-				m_LagBadgeColor = ColorRGBA(0.95f, 0.45f, 0.18f, 0.92f);
+				char aBuf[64];
+				if(m_PingJitter < 15.0f && SnapGapMs > 90.0f && TickStep <= 2)
+				{
+					str_format(aBuf, sizeof(aBuf), "SERVER LAG  %.0fms", SnapGapMs);
+					m_LagBadgeColor = ColorRGBA(0.95f, 0.45f, 0.18f, 0.92f);
+				}
+				else
+				{
+					str_format(aBuf, sizeof(aBuf), "PACKET LOSS  %.0fms", SnapGapMs);
+					m_LagBadgeColor = ColorRGBA(0.92f, 0.22f, 0.26f, 0.92f);
+				}
+				m_LagBadgeText = aBuf;
+				m_LagBadgeExpire = Now + Freq * 2;
 			}
-			else
+			else if(m_PingJitter >= 18.0f)
 			{
-				str_format(aBuf, sizeof(aBuf), "PACKET LOSS  %.0fms", SnapGapMs);
-				m_LagBadgeColor = ColorRGBA(0.92f, 0.22f, 0.26f, 0.92f);
+				char aBuf[64];
+				str_format(aBuf, sizeof(aBuf), "PING JITTER  +%.0fms", m_PingJitter);
+				m_LagBadgeColor = ColorRGBA(0.95f, 0.72f, 0.18f, 0.92f);
+				m_LagBadgeText = aBuf;
+				m_LagBadgeExpire = Now + Freq * 2;
 			}
-			m_LagBadgeText = aBuf;
-			m_LagBadgeExpire = Now + Freq * 2;
-		}
-		else if(m_PingJitter >= 18.0f)
-		{
-			char aBuf[64];
-			str_format(aBuf, sizeof(aBuf), "PING JITTER  +%.0fms", m_PingJitter);
-			m_LagBadgeColor = ColorRGBA(0.95f, 0.72f, 0.18f, 0.92f);
-			m_LagBadgeText = aBuf;
-			m_LagBadgeExpire = Now + Freq * 2;
 		}
 	}
+
+	const float CombinedJitter = std::max(m_PingJitter, m_SnapJitterMs * 0.7f);
+	BcInputs::UpdateJustAdaptive(m_AvgPing, CombinedJitter, SnapDtSec);
 
 	m_LastSnapTime = Now;
 	m_LastSnapGameTick = GameTick;
@@ -215,7 +239,9 @@ void CJustClient::UpdateFreezeAndSession()
 		else if(!IsFrozen && m_WasFrozenNormal)
 		{
 			m_Session.m_Unfreezes++;
-			if(g_Config.m_JcShockwaveFx)
+			const int PredTick = Client()->PredGameTick(g_Config.m_ClDummy);
+			const bool AlreadyTriggeredInstant = m_LastInstantUnfreezeTick >= 0 && std::abs(PredTick - m_LastInstantUnfreezeTick) <= 8;
+			if(g_Config.m_JcShockwaveFx && !AlreadyTriggeredInstant)
 			{
 				const vec2 Pos = ClientData.m_Predicted.m_Pos;
 				SpawnShockwave(Pos, 10.0f, 56.0f, 0.34f, ColorRGBA(0.45f, 0.88f, 1.0f, 0.78f));

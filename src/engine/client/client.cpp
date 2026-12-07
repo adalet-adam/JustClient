@@ -3239,7 +3239,7 @@ void CClient::Update()
 					(g_Config.m_BcInputs == BC_INPUTS_DELTA && g_Config.m_BcDeltaInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_F && g_Config.m_BcFInputAmount > 0) ||
 					(g_Config.m_BcInputs == BC_INPUTS_CLOUD && g_Config.m_BcCloudInputAmount > 0) ||
-					(g_Config.m_BcInputs == BC_INPUTS_JUST && g_Config.m_JcJustInputAmount > 0);
+					(g_Config.m_BcInputs == BC_INPUTS_JUST && (g_Config.m_JcJustInputAuto || g_Config.m_JcJustInputAmount > 0));
 				if(HasFastInput && GameClient()->CheckNewInput())
 				{
 					Repredict = true;
@@ -3403,7 +3403,7 @@ void CClient::Update()
 			m_ServerBrowser.Update();
 
 			// bestclient
-			Discord()->Update(g_Config.m_BcDiscordRPC);
+			Discord()->Update(g_Config.m_BcDiscordRPC && !g_Config.m_JcDiscordRpc);
 			// bestclient
 			Steam()->Update();
 			if(Steam()->GetConnectAddress())

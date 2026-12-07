@@ -65,11 +65,9 @@ void CCommandProcessorFragment_OpenGL3_3::RenderMotionBlurGL()
 		return;
 	}
 
-	const float StrengthT = g_Config.m_BcMotionBlurStrength / 95.0f;
-	const float RefAlpha60 = StrengthT * StrengthT * 0.58f;
-	const float FrameTime = BcMotionBlurAdvanceFrameTime(State.m_LastTime);
-	const float BlendAlpha = BcMotionBlurPersistence(RefAlpha60, FrameTime);
-	if(BlendAlpha <= 0.0f)
+	(void)BcMotionBlurAdvanceFrameTime(State.m_LastTime);
+	const float BlendAlpha = BcMotionBlurBlendAlpha();
+	if(BlendAlpha <= 0.005f)
 		return;
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);

@@ -2459,12 +2459,13 @@ protected:
 		}
 
 		// bestclient
-		const bool FrameBlendEnabled = !m_CurFrameIsOffscreen && BcMotionBlurEnabled();
-		if(FrameBlendEnabled != m_FrameBlendEnabledLastFrame)
+		const bool UserMotionBlur = BcMotionBlurEnabled();
+		if(UserMotionBlur != m_FrameBlendEnabledLastFrame)
 		{
 			ResetFrameBlendHistory();
-			m_FrameBlendEnabledLastFrame = FrameBlendEnabled;
+			m_FrameBlendEnabledLastFrame = UserMotionBlur;
 		}
+		const bool FrameBlendEnabled = !m_CurFrameIsOffscreen && UserMotionBlur;
 		if(FrameBlendEnabled && !RenderFrameBlend(CommandBuffer))
 			return false;
 		// bestclient

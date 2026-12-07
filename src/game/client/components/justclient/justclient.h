@@ -156,10 +156,14 @@ public:
 	const SSpeedPullRenderState &ActiveSpeedPull() const { return m_ActiveSpeedPull; }
 	void OnExplosionFx(vec2 Pos, float Alpha);
 	void OnHammerHitFx(vec2 Pos, float Alpha);
+	void TriggerInstantUnfreezeFx(vec2 Pos, int Tick);
 	void AddBloomPoint(vec2 Pos, float Radius, ColorRGBA Color, float CoreAlpha, float HaloAlpha);
 	void AddBloomBeam(vec2 From, vec2 To, float CoreHalfW, float HaloHalfW, ColorRGBA Color, float CoreAlpha, float HaloAlpha);
 	void AddCameraShake(float Strength, vec2 WorldPos, float MaxDist = 900.0f);
 	void ApplyCameraShake(vec2 &Center);
+
+	// Verlet Rope Hook Physics (visuals/rope_hook.cpp)
+	bool RenderVerletRopeHook(int ClientId, vec2 TeePos, vec2 HookPos, int HookState, float Alpha, int QuadContainerIdx, int HeadQuadOffset, int ChainQuadOffset, ColorRGBA TintColor, vec2 &OutHandDir);
 
 	// Server & Map History (#31) + Browser Tab
 	const std::vector<SHistoryEntry> &ServerHistory() const { return m_vHistory; }
@@ -263,6 +267,7 @@ private:
 	void RenderFreezeHeatmap();
 	void RenderFreezeTrajectory();
 	void RenderWorldFx();
+	void RenderRopeHookRecoils();
 	void RenderBloomPass();
 	void RenderSwitchXrayWorld();
 	void RenderHdrPass();
@@ -317,17 +322,27 @@ private:
 	void ResetFailReplayBuffer();
 	void UpdateFailReplayRecorder();
 
+	// Verlet Rope Hook Physics helpers (visuals/rope_hook.cpp)
+	void ResetRopeHooks();
+
+	// Native Discord Rich Presence helpers (servers/discord_rpc_justclient.cpp)
+	void UpdateDiscordRpc();
+	void ShutdownDiscordRpc();
+	void OnDiscordRpcStateChange(int NewState, int OldState);
+
 	// Procedural FX & crisp UI icon textures
 	IGraphics::CTextureHandle m_GlowTex;
 	IGraphics::CTextureHandle m_RingTex;
 	IGraphics::CTextureHandle m_MenuDotTex;
 	IGraphics::CTextureHandle m_MenuRefreshTex;
 
-	// Lag detector state
+	// Lag detector & adaptive input telemetry state
 	int64_t m_LastSnapTime = 0;
 	int m_LastSnapGameTick = -1;
 	float m_AvgPing = 0.0f;
 	float m_PingJitter = 0.0f;
+	float m_SnapJitterMs = 0.0f;
+	int m_LastInstantUnfreezeTick = -1;
 	int64_t m_LagBadgeExpire = 0;
 	std::string m_LagBadgeText;
 	ColorRGBA m_LagBadgeColor = ColorRGBA(0.95f, 0.35f, 0.25f, 0.92f);
@@ -692,6 +707,46 @@ private:
 	float m_FailReplayCursor = 0.0f; // interpolated float frame index for trail/animations
 	float m_FailReplayHoldEnd = 0.0f;
 	float m_FailReplayAlpha = 0.0f;
+
+	// Verlet Rope Hook Physics state (per client)
+	static constexpr int ROPE_HOOK_NODES = 16;
+	struct SRopeHookState
+	{
+		bool m_Active = false;
+		bool m_Recoiling = false;
+		int m_PrevHookState = 0;
+		int64_t m_LastTime = 0;
+		float m_AccumDt = 0.0f;
+		float m_SlackLen = 0.0f;
+		float m_PluckAmp = 0.0f;
+		float m_PluckPhase = 0.0f;
+		float m_RecoilTimer = 0.0f;
+		float m_RecoilLife = 0.16f;
+		float m_LastAlpha = 1.0f;
+		ColorRGBA m_LastTint = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
+		int m_LastQuadContainer = -1;
+		int m_LastHeadOffset = 0;
+		int m_LastChainOffset = 0;
+		vec2 m_PrevTeePos = vec2(0.0f, 0.0f);
+		vec2 m_PrevHookPos = vec2(0.0f, 0.0f);
+		vec2 m_aPos[ROPE_HOOK_NODES] = {};
+		vec2 m_aPrev[ROPE_HOOK_NODES] = {};
+		int64_t m_LastRenderedFrameTime = 0;
+	};
+	SRopeHookState m_aRopeHooks[MAX_CLIENTS];
+
+	// Native Discord Rich Presence IPC state (servers/discord_rpc_justclient.cpp)
+	intptr_t m_DiscordPipe = -1;
+	bool m_DiscordHandshakeSent = false;
+	bool m_DiscordReady = false;
+	int64_t m_DiscordNextConnectTry = 0;
+	int64_t m_DiscordLastSendTime = 0;
+	int64_t m_DiscordServerJoinTimestamp = 0;
+	uint32_t m_DiscordNonce = 1;
+	std::string m_DiscordActiveAppId;
+	std::string m_DiscordLastPayloadHash;
+	std::string m_DiscordActiveServerAddr;
+	std::vector<uint8_t> m_vDiscordReadBuf;
 };
 
 #endif

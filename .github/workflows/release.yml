@@ -110,6 +110,8 @@ jobs:
     - name: Build release binaries
       env:
         OFFICIAL_CODE: ${{ secrets.BESTCLIENT_OFFICIAL_CODE }}
+        JUSTCLIENT_DISCORD_APP_ID: ${{ secrets.JUSTCLIENT_DISCORD_APP_ID }}
+        JUSTCLIENT_DISCORD_LARGE_IMAGE: ${{ secrets.JUSTCLIENT_DISCORD_LARGE_IMAGE }}
       shell: bash
       run: |
         OFFICIAL_HEADER="$GITHUB_WORKSPACE/versioninfo.h"
@@ -125,6 +127,23 @@ jobs:
             raise SystemExit("BESTCLIENT_OFFICIAL_CODE must not contain quotes, backslashes, or newlines")
         path = Path(os.environ["GITHUB_WORKSPACE"]) / "versioninfo.h"
         path.write_text(f'#define BESTCLIENT_OFFICIAL_CODE "{code}"\n', encoding="utf-8")
+
+        discord_app_id = os.environ.get("JUSTCLIENT_DISCORD_APP_ID", "").strip()
+        if discord_app_id:
+            if not discord_app_id.isdigit():
+                raise SystemExit("JUSTCLIENT_DISCORD_APP_ID must be numeric")
+            large_img = os.environ.get("JUSTCLIENT_DISCORD_LARGE_IMAGE", "").strip() or "justclient_logo"
+            if any(ch in large_img for ch in ('\0', '\n', '\r', '"', '\\')):
+                raise SystemExit("JUSTCLIENT_DISCORD_LARGE_IMAGE contains invalid characters")
+            secret_path = Path(os.environ["GITHUB_WORKSPACE"]) / "src/game/client/components/justclient/servers/discord_rpc_local_secret.h"
+            secret_path.write_text(
+                "#ifndef GAME_CLIENT_COMPONENTS_JUSTCLIENT_SERVERS_DISCORD_RPC_LOCAL_SECRET_H\n"
+                "#define GAME_CLIENT_COMPONENTS_JUSTCLIENT_SERVERS_DISCORD_RPC_LOCAL_SECRET_H\n"
+                f'#define JUSTCLIENT_DISCORD_DEFAULT_APP_ID "{discord_app_id}"\n'
+                f'#define JUSTCLIENT_DISCORD_DEFAULT_LARGE_IMAGE "{large_img}"\n'
+                "#endif\n",
+                encoding="utf-8",
+            )
         PY
         if [[ "${{ matrix.os }}" == windows-latest ]]; then
           export MSYS_ARG_CONV_EXCL="/FI"

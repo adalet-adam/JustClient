@@ -53,13 +53,92 @@ namespace
 		return g_Config.m_BcFInputAmount / 1000.0f;
 	}
 
+	float s_JustAutoOffsetTicks = 1.0f;
+	float s_JustAutoDecayMs = 45.0f;
+	float s_JustLivePingMs = 0.0f;
+	float s_JustLiveJitterMs = 0.0f;
+	bool s_JustAdaptiveInit = false;
+
 	float JustModeOffsetTicks()
 	{
-		if(g_Config.m_BcInputs != BC_INPUTS_JUST || g_Config.m_JcJustInputAmount <= 0)
+		if(g_Config.m_BcInputs != BC_INPUTS_JUST)
+			return 0.0f;
+		if(g_Config.m_JcJustInputAuto != 0)
+			return s_JustAutoOffsetTicks;
+		if(g_Config.m_JcJustInputAmount <= 0)
 			return 0.0f;
 		return std::clamp(g_Config.m_JcJustInputAmount, 0, 150) / 100.0f;
 	}
 } // namespace
+
+void BcInputs::ResetJustAdaptive()
+{
+	s_JustAutoOffsetTicks = 1.0f;
+	s_JustAutoDecayMs = 45.0f;
+	s_JustLivePingMs = 0.0f;
+	s_JustLiveJitterMs = 0.0f;
+	s_JustAdaptiveInit = false;
+}
+
+void BcInputs::UpdateJustAdaptive(float PingMs, float JitterMs, float DtSec)
+{
+	const float ClampedPing = std::clamp(PingMs, 0.0f, 350.0f);
+	const float ClampedJitter = std::clamp(JitterMs, 0.0f, 100.0f);
+	s_JustLivePingMs = ClampedPing;
+	s_JustLiveJitterMs = ClampedJitter;
+
+	// If ping hasn't been sampled yet (first few frames after joining), keep default calibrated targets.
+	const float EffPing = (ClampedPing > 0.5f) ? ClampedPing : 40.0f;
+	const float EffJitter = (ClampedPing > 0.5f) ? ClampedJitter : 0.0f;
+
+	// Prediction offset:
+	// - Clean low/mid ping (<= 60ms): rock-solid 1.00 tick
+	// - Clean higher ping (60..140ms): gentle lead up to 1.08 ticks, easing back above 140ms
+	// - Jitter pulls offset down smoothly (toward 0.70 ticks) to avoid rollback snaps
+	float BaseOffset = 1.0f;
+	if(EffPing > 60.0f && EffPing <= 140.0f)
+		BaseOffset = 1.0f + ((EffPing - 60.0f) / 80.0f) * 0.08f;
+	else if(EffPing > 140.0f)
+		BaseOffset = 1.08f - std::clamp((EffPing - 140.0f) / 120.0f, 0.0f, 1.0f) * 0.13f;
+
+	const float JitterPenalty = std::clamp((EffJitter - 3.0f) / 25.0f, 0.0f, 1.0f) * 0.30f;
+	const float TargetOffset = std::clamp(BaseOffset - JitterPenalty, 0.70f, 1.12f);
+
+	// Anti-teleport settling time (ms): snappy on LAN/low ping, smoother on high ping or jitter
+	const float TargetDecayMs = std::clamp(24.0f + EffPing * 0.35f + EffJitter * 2.2f, 25.0f, 105.0f);
+
+	if(!s_JustAdaptiveInit)
+	{
+		s_JustAutoOffsetTicks = TargetOffset;
+		s_JustAutoDecayMs = TargetDecayMs;
+		s_JustAdaptiveInit = true;
+		return;
+	}
+
+	const float SafeDt = std::clamp(DtSec, 0.001f, 0.25f);
+	const float Alpha = 1.0f - std::exp(-SafeDt / 1.2f);
+	s_JustAutoOffsetTicks = mix(s_JustAutoOffsetTicks, TargetOffset, Alpha);
+	s_JustAutoDecayMs = mix(s_JustAutoDecayMs, TargetDecayMs, Alpha);
+}
+
+float BcInputs::JustEffectiveErrorDecayMs()
+{
+	if(g_Config.m_BcInputs != BC_INPUTS_JUST)
+		return 0.0f;
+	if(g_Config.m_JcJustInputAuto != 0)
+		return s_JustAutoDecayMs;
+	return (float)std::clamp(g_Config.m_JcJustInputErrorDecay, 0, 150);
+}
+
+float BcInputs::JustLivePingMs()
+{
+	return s_JustLivePingMs;
+}
+
+float BcInputs::JustLiveJitterMs()
+{
+	return s_JustLiveJitterMs;
+}
 
 float BcInputs::EffectiveOffsetTicks()
 {

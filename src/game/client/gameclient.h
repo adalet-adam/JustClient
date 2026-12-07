@@ -374,10 +374,28 @@ private:
 	int64_t m_HudCacheLastUpdate = 0;
 	int m_HudCacheLastW = 0;
 	int m_HudCacheLastH = 0;
-	int m_aLastInstantEventTick[NUM_DUMMIES] = {-1, -1}; // bestclient
-	int m_aLastInstantEventMask[NUM_DUMMIES] = {0, 0}; // bestclient
+	struct SInstantEventRecord
+	{
+		int m_Tick = -1;
+		int m_Mask = 0;
+	};
+	SInstantEventRecord m_aaInstantEvents[NUM_DUMMIES][4]; // justclient
+	int m_aLastInstantFreezeStarTick[NUM_DUMMIES] = {-1, -1}; // justclient
+	int m_aLastInstantHookPlayerTick[NUM_DUMMIES] = {-1, -1}; // justclient
+	vec2 m_aLastInstantHookPlayerPos[NUM_DUMMIES] = {}; // justclient
+	int m_aLastInstantHammerHitTick[NUM_DUMMIES] = {-1, -1}; // justclient
+	vec2 m_aLastInstantHammerHitPos[NUM_DUMMIES] = {}; // justclient
+	int m_aLastInstantHammerFireTick[NUM_DUMMIES] = {-1, -1}; // justclient
+	vec2 m_aLastInstantHammerFirePos[NUM_DUMMIES] = {}; // justclient
+	int GetInstantEventMask(int Dummy, int Tick) const; // justclient
+	void AddInstantEventMask(int Dummy, int Tick, int Bits); // justclient
 	vec2 m_SubTickErrorOffset = vec2(0.0f, 0.0f); // bestclient
 	int m_aJustLastServerTick[NUM_DUMMIES] = {-1, -1}; // bestclient
+	int m_JustLastLocalClientId = -1; // justclient
+	int m_JustRenderTick = -1; // justclient
+	float m_JustRenderIntra = 0.0f; // justclient
+	float m_JustFreezeMixAmount = 1.0f; // justclient
+	float m_JustLastExtrapTicks = 0.0f; // justclient
 	vec2 m_aJustPredVel[200] = {}; // bestclient
 	int m_aJustPredVelTick[200] = {}; // bestclient
 	CNetObjHandler m_NetObjHandler;
@@ -728,6 +746,7 @@ public:
 		int64_t m_aSmoothLen[2];
 		vec2 m_aPredPos[200];
 		int m_aPredTick[200];
+		vec2 m_JustErrorOffset = vec2(0.0f, 0.0f); // justclient
 		bool m_SpecCharPresent;
 		vec2 m_SpecChar;
 
@@ -880,6 +899,8 @@ public:
 	bool GetDummyFastInput(CNetObj_PlayerInput &DummyFastInput, const CNetObj_PlayerInput *pDummyInputData, const class CCharacter *pDummyChar, int LocalTee, int DummyTee) const;
 	bool IsCloudInputMode() const; // bestclient
 	bool IsFastInputLocalClient(int ClientId) const; // bestclient
+	float LocalVisualLeadTicks() const; // justclient
+	float LocalHookExtraTicks() const; // justclient
 
 	int m_aNextChangeInfo[NUM_DUMMIES];
 
@@ -1141,6 +1162,7 @@ public:
 	vec2 GetSmoothPos(int ClientId);
 	vec2 GetFreezePos(int ClientId);
 	vec2 GetFastInputPos(int ClientId);
+	vec2 ApplySafeVisualExtrapolation(vec2 BasePos, vec2 Vel, float ExtrapTicks) const;
 
 	int m_MultiViewTeam;
 	float m_MultiViewPersonalZoom;

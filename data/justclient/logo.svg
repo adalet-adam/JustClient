@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <!-- Clean crisp white canvas -->
+  <rect width="512" height="512" rx="96" fill="#FFFFFF"/>
+
+  <!-- Subtle peeking tip of the back foot tucked behind the Tee body & front foot -->
+  <ellipse cx="208" cy="376" rx="68" ry="34" fill="#FFFFFF" stroke="#0B0B0D" stroke-width="20"/>
+
+  <!-- Tee body circle (bold clean outline, balanced center) -->
+  <circle cx="250" cy="236" r="154" fill="#FFFFFF" stroke="#0B0B0D" stroke-width="20"/>
+
+  <!-- Bold modern "Just" typography centered cleanly in the Tee face -->
+  <text x="250" y="264"
+        text-anchor="middle"
+        font-family="Adwaita Sans, Inter, sans-serif"
+        font-weight="800"
+        font-size="96"
+        letter-spacing="-2.5"
+        fill="#0B0B0D">Just</text>
+
+  <!-- Iconic DDNet front oval foot -->
+  <ellipse cx="294" cy="378" rx="98" ry="44" fill="#FFFFFF" stroke="#0B0B0D" stroke-width="20"/>
+</svg>

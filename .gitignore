@@ -164,6 +164,7 @@ tags
 # TClient
 !steam_api.dll
 
-# Local-only experimental files (never tracked/pushed)
+# Local-only experimental & secret files (never tracked/pushed)
 src/game/client/components/bestclient/avoid_freeze.cpp
 src/game/client/components/bestclient/avoid_freeze.h
+src/game/client/components/justclient/servers/discord_rpc_local_secret.h

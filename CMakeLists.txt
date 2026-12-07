@@ -3090,6 +3090,7 @@ if(CLIENT)
     components/justclient/visuals/freeze_heatmap.cpp
     components/justclient/visuals/pip_camera.cpp
     components/justclient/visuals/tele_switch_xray.cpp
+    components/justclient/visuals/rope_hook.cpp
     components/justclient/gameplay/session_telemetry.cpp
     components/justclient/gameplay/kog_autologin.cpp
     components/justclient/gameplay/clips.cpp
@@ -3099,6 +3100,7 @@ if(CLIENT)
     components/justclient/servers/favorite_folders.cpp
     components/justclient/servers/clipboard_connect.cpp
     components/justclient/servers/crash_restore.cpp
+    components/justclient/servers/discord_rpc_justclient.cpp
     components/justclient/ui/menu_friend_lobby.cpp
     components/justclient/ui/command_palette.cpp
     components/justclient/ui/player_notes.cpp

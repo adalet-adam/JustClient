@@ -20,9 +20,10 @@ MACRO_CONFIG_INT(JcPresendInputPoll, jc_presend_input_poll, 1, 0, 1, CFGFLAG_CLI
 MACRO_CONFIG_INT(JcFastVisualHook, jc_fast_visual_hook, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Synchronize visual hook tip, weapon attack, and projectiles/lasers with input prediction offset")
 MACRO_CONFIG_INT(JcVisualExtrapMs, jc_visual_extrap_ms, 6, 0, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Collision-safe micro visual extrapolation for local tee in milliseconds (0 = off)")
 MACRO_CONFIG_INT(JcWorldClockBoostMs, jc_world_clock_boost_ms, 0, 0, 18, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Low-latency world snapshot clock boost in ms (0 = smooth vanilla 20ms buffer, auto-disabled in spec)")
-MACRO_CONFIG_INT(JcInstantEvents, jc_instant_events, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Trigger predicted jump/hook sounds and effects immediately without waiting for tick boundary")
+MACRO_CONFIG_INT(JcInstantEvents, jc_instant_events, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Trigger predicted jump, hook, hammer, weapon, and freeze/unfreeze sounds and effects immediately without waiting for tick boundary")
 
 // Just Input Mode (bc_inputs 7)
+MACRO_CONFIG_INT(JcJustInputAuto, jc_just_input_auto, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Automatically adapt Just input prediction offset and anti-teleport smoothing to live ping and jitter")
 MACRO_CONFIG_INT(JcJustInputAmount, jc_just_input_amount, 100, 0, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Just input prediction offset in 0.01 ticks")
 MACRO_CONFIG_INT(JcJustInputErrorDecay, jc_just_input_error_decay, 45, 0, 150, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Just input anti-teleport error decay time in ms (0 = off)")
 MACRO_CONFIG_INT(JcJustInputOthers, jc_just_input_others, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Just input to other tees")
@@ -48,6 +49,11 @@ MACRO_CONFIG_STR(JcMenuPortal2, jc_menu_portal2, 128, "", CFGFLAG_CLIENT | CFGFL
 MACRO_CONFIG_STR(JcMenuPortal1Name, jc_menu_portal1_name, 32, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom display name for Main Menu Portal 1 (empty = default)")
 MACRO_CONFIG_STR(JcMenuPortal2Name, jc_menu_portal2_name, 32, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom display name for Main Menu Portal 2 (empty = default)")
 
+// Discord Rich Presence (Native IPC — no external SDK required)
+MACRO_CONFIG_INT(JcDiscordRpc, jc_discord_rpc, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable native JustClient Discord Rich Presence (server, players, and elapsed time)")
+MACRO_CONFIG_STR(JcDiscordAppId, jc_discord_app_id, 32, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom Discord Application ID override (empty = build default)")
+MACRO_CONFIG_STR(JcDiscordLargeImage, jc_discord_large_image, 256, "", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Custom large logo asset key or HTTPS PNG URL override (empty = build default)")
+
 // Visual FX & Trajectory
 MACRO_CONFIG_INT(JcFreezeTrajectory, jc_freeze_trajectory, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show last 1.5s movement path, jump markers, and hook beam briefly after freezing")
 MACRO_CONFIG_INT(JcSpeedPullFx, jc_speed_pull_fx, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Cinematic translucent speed-pull elastic stretch distortion when accelerating fast")
@@ -58,6 +64,10 @@ MACRO_CONFIG_INT(JcPortalVortexFx, jc_portal_vortex_fx, 1, 0, 1, CFGFLAG_CLIENT 
 MACRO_CONFIG_INT(JcSurfaceFx, jc_surface_fx, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Soft landing dust puffs and high-speed wall-slide sparks")
 MACRO_CONFIG_INT(JcMicroShake, jc_micro_shake, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Subtle dynamic micro camera shake on explosions, hammer hits, and hard wall impacts")
 MACRO_CONFIG_INT(JcMicroShakeStrength, jc_micro_shake_strength, 40, 10, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Dynamic micro camera shake strength percent")
+MACRO_CONFIG_INT(JcRopeHook, jc_rope_hook, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Real Verlet rope physics on grappling hook chain (whip, slack sag, latch tension, wall drape — visual only)")
+MACRO_CONFIG_INT(JcRopeHookStrength, jc_rope_hook_strength, 100, 25, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Verlet rope hook physics liveliness, sag, and whip intensity percent")
+MACRO_CONFIG_INT(JcRopeHookRecoil, jc_rope_hook_recoil, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Elastic snap-back recoil animation when releasing the hook")
+MACRO_CONFIG_INT(JcRopeHookOthers, jc_rope_hook_others, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Apply Verlet rope hook physics to other players too")
 
 // Instant Replay / Medal Alternative
 MACRO_CONFIG_INT(JcClipDuration, jc_clip_duration, 30, 5, 120, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Instant clip replay duration in seconds")

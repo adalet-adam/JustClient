@@ -60,7 +60,7 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 	float Ct;
 	if(GameClient()->Predict() && GameClient()->AntiPingGrenade() && LocalPlayerInGame && !IsOtherTeam)
 	{
-		const float FastProjOffset = (g_Config.m_JcFastVisualHook && pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
+		const float FastProjOffset = (pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? GameClient()->LocalVisualLeadTicks() : 0.0f;
 		Ct = ((float)(PredictionTick - 1 - pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastProjOffset) / (float)Client()->GameTickSpeed();
 	}
 	else
@@ -378,7 +378,7 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted)
 	else if(IsPredicted)
 	{
 		int PredictionTick = Client()->GetPredictionTick();
-		const float FastLaserOffset = (g_Config.m_JcFastVisualHook && pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? std::min(BcInputs::EffectiveOffsetTicks(), 1.0f) : 0.0f;
+		const float FastLaserOffset = (pCurrent->m_Owner == GameClient()->m_Snap.m_LocalClientId) ? GameClient()->LocalVisualLeadTicks() : 0.0f;
 		Ticks = (float)(PredictionTick - pCurrent->m_StartTick) + Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastLaserOffset;
 		TicksHead += Client()->PredIntraGameTick(g_Config.m_ClDummy) + FastLaserOffset;
 	}

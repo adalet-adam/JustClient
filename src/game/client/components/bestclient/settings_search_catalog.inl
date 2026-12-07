@@ -334,6 +334,7 @@
 
 	// JustClient - Gameplay
 	{"Enable Just Input", SETTINGS_NAV_LEAF_JC_GAMEPLAY, "Just Input", &g_Config.m_BcInputs, nullptr},
+	{"Auto-Tune (Ping & Jitter)", SETTINGS_NAV_LEAF_JC_GAMEPLAY, "Just Input", &g_Config.m_JcJustInputAuto, &g_Config.m_BcInputs},
 	{"Prediction Offset", SETTINGS_NAV_LEAF_JC_GAMEPLAY, "Just Input", &g_Config.m_JcJustInputAmount, &g_Config.m_BcInputs},
 	{"Teleport Smoothing", SETTINGS_NAV_LEAF_JC_GAMEPLAY, "Just Input", &g_Config.m_JcJustInputErrorDecay, &g_Config.m_BcInputs},
 	{"Apply to Other Players", SETTINGS_NAV_LEAF_JC_GAMEPLAY, "Just Input", &g_Config.m_JcJustInputOthers, &g_Config.m_BcInputs},
