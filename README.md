@@ -53,14 +53,49 @@
 
 ---
 
-## What's Included
+## Features
 
-- **Input & Latency** — Just Input prediction with ping/jitter auto-tune, instant hook/shot visual sync, instant sounds/effects, input debounce, and audio/swapchain latency controls.
-- **Visuals & FX** — Better Hook Physics, Speed Stretch, Bloom, live GPU Color Vibrance & Sharpness, HDR mode, hit/explosion/teleporter effects, freeze path trail, and Freeze Heatmap.
-- **Cameras & Map** — Rounded Picture-in-Picture camera (dummy, team, or player), in-game slow-motion Fail Replay PiP, Teleporter Exit Peek, and Switch X-Ray.
-- **Clips & Audio** — Instant Clips with replay buffer, keybinds, thumbnails, Video (MP4) and GIF export with selectable quality, and a per-event Audio Mixer.
-- **Social & QoL** — Interactive main menu lobby, Direct UDP Auto-Join (including an Auto Join button on full-server popups), Recent Servers tab, Quick Command Menu (`Ctrl+K`), lag detector, session summary, player notes, pinned chat mentions, clipboard join banner, crash reconnect prompt, and native Discord Rich Presence.
-- **Configuration** — Dedicated `jc_*` config domain (`settings_JustClient.cfg`), searchable config browser, and hideable settings tabs from the Info page.
+<details>
+<summary>View all features</summary>
+
+### Input & Latency
+- **Just Input** — input prediction with optional ping/jitter auto-tune
+- **Micro Extrapolation & Snapshot Boost** — reduces visual delay safely
+- **Instant Hook, Shots & Sounds** — syncs hooks, shots, and sound feedback locally
+- **Input Polling & Debounce** — polls before render/send and filters double-clicks
+- **Latency Controls** — swapchain buffer, queue, HUD refresh rate, and audio buffer options
+
+### Visuals & FX
+- **Hook Physics** — smoother hook curve with optional release recoil
+- **Speed Stretch** — subtle tee stretch based on velocity
+- **Bloom** — glow on lasers, projectiles, pickups, and map tiles
+- **Color & HDR** — Color Vibrance, Sharpness, and HDR mode
+- **Effects** — hit/explosion waves, landing sparks, teleporter/finish effects, freeze trail, screen shake
+- **Freeze Heatmap** — marks where you freeze on the map
+
+### Cameras & Map
+- **PiP Camera** — second corner camera for dummy, teammate, or a chosen player
+- **Fail Replay** — slow-motion replay of your last few seconds without leaving the server
+- **TP Exit Peek** — previews teleporter exits when aiming or standing near one
+- **Switch X-Ray** — shows lines between switches and their doors
+
+### Clips & Audio
+- **Instant Clips** — save clips or GIFs with keybinds, preview thumbnails, and export to MP4/GIF
+- **Audio Mixer** — separate volume sliders for hook, weapons, freeze, other players, and chat
+
+### Social & QoL
+- **Main Menu Lobby** — playable lobby with portals and online friends
+- **Auto-Join** — retries full servers automatically, with a button on the full-server popup
+- **Recent Servers & Favorite Folders** — server history tab and custom favorite groups
+- **Quick Command Menu (`Ctrl+K`)** — quick search for commands and settings
+- **Lag Warning & Session Summary** — basic lag indicator and playtime/freeze stats
+- **Player Notes & Pinned Mentions** — notes on players and pinned chat mentions
+- **Clipboard Join & Crash Reconnect** — join copied IPs or reconnect after a crash
+- **KoG Auto-Login** — optional automatic login on KoG servers
+- **Discord Rich Presence** — shows map and server status on Discord
+- **Settings Management** — separate `settings_JustClient.cfg`, searchable config tab, and hideable tabs
+
+</details>
 
 ---
 
