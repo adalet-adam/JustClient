@@ -1080,6 +1080,7 @@ private:
 	VkDescriptorSetLayout m_QuadUniformDescriptorSetLayout;
 
 	SPipelineContainer m_StandardPipeline;
+	SPipelineContainer m_ColorGradePipeline;
 	SPipelineContainer m_StandardLinePipeline;
 	SPipelineContainer m_Standard3DPipeline;
 	SPipelineContainer m_TextPipeline;
@@ -2478,6 +2479,13 @@ protected:
 			CopyFrameToFrameBlendHistory(CommandBuffer);
 		// bestclient
 
+		// JustClient: live GPU Color Vibrance & CAS Sharpness (zero restart; skipped completely when both are 0 for max FPS)
+		if(!m_CurFrameIsOffscreen && (g_Config.m_JcVulkanVibrance > 0 || g_Config.m_JcVulkanSharpness > 0))
+		{
+			if(!RenderColorGradePass(CommandBuffer))
+				return false;
+		}
+
 		if(vkEndCommandBuffer(CommandBuffer) != VK_SUCCESS)
 		{
 			SetError(EGfxErrorType::GFX_ERROR_TYPE_RENDER_RECORDING, "Command buffer cannot be ended anymore.");
@@ -3109,8 +3117,7 @@ protected:
 		SamplerInfo.compareEnable = VK_FALSE;
 		SamplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
 		SamplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-		const float SharpnessBias = -(std::clamp(g_Config.m_JcVulkanSharpness, 0, 100) / 100.0f) * 1.5f;
-		SamplerInfo.mipLodBias = (m_GlobalTextureLodBIAS / 1000.0f) + SharpnessBias;
+		SamplerInfo.mipLodBias = m_GlobalTextureLodBIAS / 1000.0f;
 		SamplerInfo.minLod = -1000;
 		SamplerInfo.maxLod = 1000;
 
@@ -5726,13 +5733,23 @@ public:
 		{
 			void *pShaderBuff;
 			unsigned FileSize;
-			if(!m_pStorage->ReadFile(pFilename, IStorage::TYPE_ALL, &pShaderBuff, &FileSize))
-				return false;
-
 			std::vector<uint8_t> vShaderBuff;
-			vShaderBuff.resize(FileSize);
-			mem_copy(vShaderBuff.data(), pShaderBuff, FileSize);
-			free(pShaderBuff);
+			if(m_pStorage->ReadFile(pFilename, IStorage::TYPE_ALL, &pShaderBuff, &FileSize))
+			{
+				vShaderBuff.resize(FileSize);
+				mem_copy(vShaderBuff.data(), pShaderBuff, FileSize);
+				free(pShaderBuff);
+			}
+			else if(str_comp(pFilename, "shader/vulkan/colorgrade.frag.spv") == 0)
+			{
+				// Fallback to built-in compiled SPIR-V so Vulkan never fails if data/ is older
+#include <game/client/components/bestclient/colorgrade_frag_spv.inl>
+				vShaderBuff.assign(s_aColorGradeFragSpv, s_aColorGradeFragSpv + sizeof(s_aColorGradeFragSpv));
+			}
+			else
+			{
+				return false;
+			}
 
 			ShaderFileIterator = m_ShaderFiles.insert({pFilename, {std::move(vShaderBuff)}}).first;
 		}
@@ -6606,6 +6623,7 @@ public:
 	void CleanupVulkanSwapChain(bool ForceSwapChainDestruct)
 	{
 		m_StandardPipeline.Destroy(m_VKDevice);
+		m_ColorGradePipeline.Destroy(m_VKDevice);
 		m_StandardLinePipeline.Destroy(m_VKDevice);
 		m_Standard3DPipeline.Destroy(m_VKDevice);
 		m_TextPipeline.Destroy(m_VKDevice);
@@ -7288,6 +7306,17 @@ public:
 
 		if(!CreateStandardGraphicsPipeline("shader/vulkan/prim_textured.vert.spv", "shader/vulkan/prim_textured.frag.spv", true, false))
 			return -1;
+
+		if(!CreateStandardGraphicsPipelineImpl("shader/vulkan/prim_textured.vert.spv", "shader/vulkan/colorgrade.frag.spv", m_ColorGradePipeline, VULKAN_BACKEND_TEXTURE_MODE_TEXTURED, VULKAN_BACKEND_BLEND_MODE_NONE, VULKAN_BACKEND_CLIP_MODE_NONE, false))
+		{
+			log_warn("gfx/vulkan", "Optional colorgrade pipeline unavailable; continuing without live GPU color grading.");
+			m_ColorGradePipeline.Destroy(m_VKDevice);
+			m_HasError = false;
+			m_Error.m_ErrorType = GFX_ERROR_TYPE_NONE;
+			m_Error.m_vErrors.clear();
+			m_Warning.m_WarningType = GFX_WARNING_TYPE_NONE;
+			m_Warning.m_vWarnings.clear();
+		}
 
 		if(!CreateStandardGraphicsPipeline("shader/vulkan/prim.vert.spv", "shader/vulkan/prim.frag.spv", false, true))
 			return -1;

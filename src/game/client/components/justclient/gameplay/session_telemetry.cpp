@@ -102,22 +102,21 @@ void CJustClient::UpdateLagMetrics()
 				char aBuf[64];
 				if(m_PingJitter < 15.0f && SnapGapMs > 90.0f && TickStep <= 2)
 				{
-					str_format(aBuf, sizeof(aBuf), "SERVER LAG  %.0fms", SnapGapMs);
-					m_LagBadgeColor = ColorRGBA(0.95f, 0.45f, 0.18f, 0.92f);
+					str_format(aBuf, sizeof(aBuf), "Server Lag (%.0f ms)", SnapGapMs);
 				}
 				else
 				{
-					str_format(aBuf, sizeof(aBuf), "PACKET LOSS  %.0fms", SnapGapMs);
-					m_LagBadgeColor = ColorRGBA(0.92f, 0.22f, 0.26f, 0.92f);
+					str_format(aBuf, sizeof(aBuf), "Packet Loss (%.0f ms)", SnapGapMs);
 				}
+				m_LagBadgeColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 				m_LagBadgeText = aBuf;
 				m_LagBadgeExpire = Now + Freq * 2;
 			}
 			else if(m_PingJitter >= 18.0f)
 			{
 				char aBuf[64];
-				str_format(aBuf, sizeof(aBuf), "PING JITTER  +%.0fms", m_PingJitter);
-				m_LagBadgeColor = ColorRGBA(0.95f, 0.72f, 0.18f, 0.92f);
+				str_format(aBuf, sizeof(aBuf), "Ping Jitter (+%.0f ms)", m_PingJitter);
+				m_LagBadgeColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 				m_LagBadgeText = aBuf;
 				m_LagBadgeExpire = Now + Freq * 2;
 			}
@@ -142,13 +141,13 @@ void CJustClient::UpdateFreezeAndSession()
 
 	m_Session.m_PlayTimeSec += Dt;
 
-	// Frame spike check for lag detector
+	// Frame spike check for lag detector (default DDNet style)
 	if(g_Config.m_JcLagDetector && Client()->RenderFrameTime() > 0.045f && Now > m_LagBadgeExpire)
 	{
 		char aBuf[64];
-		str_format(aBuf, sizeof(aBuf), "FRAME SPIKE  %.0fms", Client()->RenderFrameTime() * 1000.0f);
+		str_format(aBuf, sizeof(aBuf), "Frame Spike (%.0f ms)", Client()->RenderFrameTime() * 1000.0f);
 		m_LagBadgeText = aBuf;
-		m_LagBadgeColor = ColorRGBA(0.68f, 0.36f, 0.95f, 0.92f);
+		m_LagBadgeColor = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
 		m_LagBadgeExpire = Now + time_freq() * 2;
 	}
 
@@ -290,14 +289,13 @@ void CJustClient::RenderLagDetector()
 	const CUIRect *pScreen = Ui()->Screen();
 	const float FontSize = 10.0f;
 	const float TextW = TextRender()->TextWidth(FontSize, m_LagBadgeText.c_str());
-	const float BoxW = TextW + 16.0f;
-	const float BoxH = 20.0f;
+	const float BoxW = TextW + 14.0f;
+	const float BoxH = 18.0f;
 	CUIRect Box = {pScreen->w - BoxW - 10.0f, 48.0f, BoxW, BoxH};
 
+	// Default DDNet HUD style: clean dark translucent box + crisp white text
 	Box.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f * Alpha), IGraphics::CORNER_ALL, 5.0f);
-	ColorRGBA TextCol = m_LagBadgeColor;
-	TextCol.a = Alpha;
-	TextRender()->TextColor(TextCol);
+	TextRender()->TextColor(1.0f, 1.0f, 1.0f, Alpha);
 	Ui()->DoLabel(&Box, m_LagBadgeText.c_str(), FontSize, TEXTALIGN_MC);
 	TextRender()->TextColor(TextRender()->DefaultTextColor());
 }

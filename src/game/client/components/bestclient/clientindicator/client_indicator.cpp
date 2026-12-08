@@ -234,9 +234,11 @@ void CClientIndicator::OnStateChange(int NewState, int OldState)
 	}
 	else if(NewState == IClient::STATE_ONLINE)
 	{
-		DebugLog("state -> online, refreshing token/browser cache");
-		RefreshBrowserCache(false);
-		RefreshToken(false);
+		if(g_Config.m_JcSeeBestClientPlayers)
+		{
+			DebugLog("state -> online, refreshing browser cache");
+			RefreshBrowserCache(false);
+		}
 	}
 }
 
@@ -365,7 +367,7 @@ bool CClientIndicator::IsPlayerFakeVersion(int ClientId) const
 
 bool CClientIndicator::IsPlayerLightEdition(int ClientId) const
 {
-	if(Client()->State() != IClient::STATE_ONLINE)
+	if(!g_Config.m_JcSeeBestClientPlayers || Client()->State() != IClient::STATE_ONLINE)
 		return false;
 	for(const int LocalId : GameClient()->m_aLocalIds)
 	{
@@ -409,7 +411,7 @@ bool CClientIndicator::GetPlayerVersionLabel(int ClientId, char *pVersion, int V
 		return false;
 	pVersion[0] = '\0';
 
-	if(Client()->State() != IClient::STATE_ONLINE)
+	if(!g_Config.m_JcSeeBestClientPlayers || Client()->State() != IClient::STATE_ONLINE)
 		return false;
 
 	for(const int LocalId : GameClient()->m_aLocalIds)
@@ -454,6 +456,8 @@ void CClientIndicator::RefreshBrowserCache(bool Force)
 	(void)Force;
 	return;
 #endif
+	if(!g_Config.m_JcSeeBestClientPlayers)
+		return;
 	NormalizeBestClientIndicatorConfig();
 	if(g_Config.m_BcClientIndicatorBrowserUrl[0] == '\0')
 	{
@@ -488,6 +492,8 @@ void CClientIndicator::RefreshToken(bool Force)
 	(void)Force;
 	return;
 #endif
+	if(!g_Config.m_JcSeeBestClientPlayers || !IsPresenceEnabled())
+		return;
 	NormalizeBestClientIndicatorConfig();
 	if(g_Config.m_BcClientIndicatorTokenUrl[0] == '\0')
 	{
@@ -523,7 +529,23 @@ void CClientIndicator::OnUpdate()
 	const int64_t PerfStart = g_Config.m_DbgClientIndicator >= 2 ? Now : 0;
 	const int64_t TokenRefreshInterval = 5 * 60 * time_freq();
 
-	if(g_Config.m_JcSeeBestClientPlayers && !m_pBrowserTask && !m_pBrowserJob && (m_LastBrowserRefreshTick == 0 || Now - m_LastBrowserRefreshTick >= 30 * time_freq()))
+	if(!g_Config.m_JcSeeBestClientPlayers)
+	{
+		if(m_pBrowserTask || m_pBrowserJob)
+			ResetBrowserTask();
+		if(!m_BrowserCache.Players().empty())
+		{
+			m_BrowserCache = CBrowserCache();
+			ApplyBrowserSnapshot();
+		}
+		if(g_Config.m_BrFilterBestclient != 0)
+		{
+			g_Config.m_BrFilterBestclient = 0;
+			Client()->ServerBrowserUpdate();
+		}
+		m_LastBrowserRefreshTick = 0;
+	}
+	else if(!m_pBrowserTask && !m_pBrowserJob && (m_LastBrowserRefreshTick == 0 || Now - m_LastBrowserRefreshTick >= 30 * time_freq()))
 		RefreshBrowserCache(false);
 
 	if(PresenceEnabled && !m_WasPresenceEnabled)

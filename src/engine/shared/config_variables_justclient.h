@@ -74,6 +74,7 @@ MACRO_CONFIG_INT(JcClipDuration, jc_clip_duration, 30, 5, 120, CFGFLAG_CLIENT | 
 MACRO_CONFIG_INT(JcClipThumbnails, jc_clip_thumbnails, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Capture PNG thumbnail alongside each saved clip for hover preview")
 MACRO_CONFIG_INT(JcClipAutoGif, jc_clip_auto_gif, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Auto-export short GIF/MP4 to videos/justclient_clips when saving a clip")
 MACRO_CONFIG_INT(JcClipGifSeconds, jc_clip_gif_seconds, 5, 3, 15, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Short GIF clip duration in seconds")
+MACRO_CONFIG_INT(JcClipQuality, jc_clip_quality, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Export quality for clip Video/GIF conversion (0 = Low, 1 = Medium, 2 = High)")
 
 // Per-Event Audio Mixer
 MACRO_CONFIG_INT(JcSndMixer, jc_snd_mixer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Enable per-event audio volume mixer")
@@ -102,3 +103,6 @@ MACRO_CONFIG_INT(JcFailReplay, jc_fail_replay, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG
 MACRO_CONFIG_INT(JcFailReplaySpeed, jc_fail_replay_speed, 35, 15, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Fail Replay PiP playback speed percent (35 = 0.35x slow-mo)")
 MACRO_CONFIG_INT(JcFailReplaySec, jc_fail_replay_sec, 4, 2, 6, CFGFLAG_CLIENT | CFGFLAG_SAVE, "How many seconds to replay in Fail Replay PiP")
 MACRO_CONFIG_INT(JcFailReplaySize, jc_fail_replay_size, 26, 18, 42, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Fail Replay PiP width in percent of screen width")
+
+// UI Preferences
+MACRO_CONFIG_INT(JcSettingsTabs, jc_settings_tabs, 0, 0, 63, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Bitmask of hidden JustClient settings tabs")

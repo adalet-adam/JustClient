@@ -32,8 +32,13 @@ extern const char *GIT_SHORTREV_HASH;
 #define BestClient_VERSION BESTCLIENT_VERSION
 #endif
 
+// JustClient
+#ifndef JUSTCLIENT_VERSION
+#define JUSTCLIENT_VERSION "0.1.0-beta"
+#endif
+
 // custom
 #define CLIENT_NAME "JustClient"
-#define CLIENT_RELEASE_VERSION BESTCLIENT_VERSION
+#define CLIENT_RELEASE_VERSION JUSTCLIENT_VERSION
 
 #endif

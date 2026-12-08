@@ -49,48 +49,115 @@ void CJustClient::UpdateAutoJoin()
 	if(!m_AutoJoinActive)
 		return;
 
+	const int CurState = Client()->State();
+	if(m_AutoJoinConnecting)
+	{
+		if(CurState == IClient::STATE_ONLINE)
+		{
+			const std::string TargetName = m_AutoJoinName.empty() ? m_AutoJoinAddr : m_AutoJoinName;
+			m_AutoJoinActive = false;
+			m_AutoJoinConnecting = false;
+			GameClient()->m_Sounds.Play(CSounds::CHN_GUI, SOUND_CHAT_HIGHLIGHT, 1.0f);
+			ShowToast("Connected!", TargetName.c_str(), nullptr, false, 4.0f);
+			return;
+		}
+		if(CurState == IClient::STATE_CONNECTING || CurState == IClient::STATE_LOADING)
+			return;
+
+		// Returned to OFFLINE: if server became full right as we tried to join, keep sniping automatically!
+		m_AutoJoinConnecting = false;
+		const char *pErr = Client()->ErrorString();
+		const bool WasFull = pErr && str_find_nocase(pErr, "full") != nullptr;
+		if(!WasFull && pErr && pErr[0] != '\0')
+		{
+			m_AutoJoinActive = false;
+			return;
+		}
+		Client()->SetReconnectTime(0);
+		m_AutoJoinNextPoll = 0;
+		m_AutoJoinLastDirectReq = 0;
+	}
+
 	const int64_t Now = time_get();
+	const int64_t Freq = time_freq();
+
+	// Resolve address once if not resolved yet
+	if(!m_AutoJoinHasNetAddr && !m_AutoJoinAddr.empty())
+	{
+		if(net_addr_from_str(&m_AutoJoinNetAddr, m_AutoJoinAddr.c_str()) == 0)
+			m_AutoJoinHasNetAddr = true;
+	}
+
+	// Send direct UDP server info ping every 250ms (8x faster than full browser refresh!)
+	if(m_AutoJoinHasNetAddr)
+	{
+		if(Now - m_AutoJoinLastDirectReq >= Freq / 4)
+		{
+			m_AutoJoinLastDirectReq = Now;
+			ServerBrowser()->RequestServerInfo(m_AutoJoinNetAddr);
+		}
+	}
+	else if(Now - m_AutoJoinLastFullRefresh >= Freq * 3)
+	{
+		m_AutoJoinLastFullRefresh = Now;
+		if(!ServerBrowser()->IsRefreshing())
+			ServerBrowser()->Refresh(ServerBrowser()->GetCurrentType());
+	}
+
+	// Check fresh server entry every 50ms so we react immediately as soon as the UDP reply lands
 	if(Now < m_AutoJoinNextPoll)
 		return;
-	m_AutoJoinNextPoll = Now + time_freq() * 2;
+	m_AutoJoinNextPoll = Now + Freq / 20;
 
-	const int NumServers = ServerBrowser()->NumServers();
-	for(int i = 0; i < NumServers; i++)
+	const CServerInfo *pMatchedInfo = nullptr;
+	if(m_AutoJoinHasNetAddr)
 	{
-		const CServerInfo *pInfo = ServerBrowser()->Get(i);
-		if(!pInfo)
-			continue;
-		const bool AddrMatch =
-			str_comp(pInfo->m_aAddress, m_AutoJoinAddr.c_str()) == 0 ||
-			str_find(pInfo->m_aAddress, m_AutoJoinAddr.c_str()) != nullptr ||
-			str_find(m_AutoJoinAddr.c_str(), pInfo->m_aAddress) != nullptr;
-		if(AddrMatch)
+		if(const IServerBrowser::CServerEntry *pEntry = ServerBrowser()->Find(m_AutoJoinNetAddr))
 		{
-			m_AutoJoinLastPlayers = pInfo->m_NumClients;
-			m_AutoJoinLastMax = pInfo->m_MaxClients > 0 ? pInfo->m_MaxClients : pInfo->m_MaxPlayers;
-			if(m_AutoJoinName.empty() && pInfo->m_aName[0] != '\0')
-				m_AutoJoinName = pInfo->m_aName;
-
-			const bool ClientsHasSlot = pInfo->m_MaxClients <= 0 || pInfo->m_NumClients < pInfo->m_MaxClients;
-			const bool PlayersHasSlot = pInfo->m_MaxPlayers <= 0 || pInfo->m_NumPlayers < pInfo->m_MaxPlayers;
-			if((pInfo->m_MaxClients > 0 || pInfo->m_MaxPlayers > 0) && ClientsHasSlot && PlayersHasSlot)
+			if(pEntry->m_GotInfo)
+				pMatchedInfo = &pEntry->m_Info;
+		}
+	}
+	if(!pMatchedInfo)
+	{
+		const int NumServers = ServerBrowser()->NumServers();
+		for(int i = 0; i < NumServers; i++)
+		{
+			const CServerInfo *pInfo = ServerBrowser()->Get(i);
+			if(!pInfo)
+				continue;
+			const bool AddrMatch =
+				str_comp(pInfo->m_aAddress, m_AutoJoinAddr.c_str()) == 0 ||
+				str_find(pInfo->m_aAddress, m_AutoJoinAddr.c_str()) != nullptr ||
+				str_find(m_AutoJoinAddr.c_str(), pInfo->m_aAddress) != nullptr;
+			if(AddrMatch)
 			{
-				const std::string TargetAddr = m_AutoJoinAddr;
-				const std::string TargetName = m_AutoJoinName.empty() ? TargetAddr : m_AutoJoinName;
-				m_AutoJoinActive = false;
-				GameClient()->m_Sounds.Play(CSounds::CHN_GUI, SOUND_CHAT_HIGHLIGHT, 1.0f);
-				ShowToast("Slot opened!", TargetName.c_str(), nullptr, false, 5.0f);
-				Client()->Connect(TargetAddr.c_str());
-				return;
+				pMatchedInfo = pInfo;
+				if(!m_AutoJoinHasNetAddr && pInfo->m_NumAddresses > 0)
+				{
+					m_AutoJoinNetAddr = pInfo->m_aAddresses[0];
+					m_AutoJoinHasNetAddr = true;
+				}
+				break;
 			}
-			break;
 		}
 	}
 
-	// Refresh active server browser tab (supports KoG, DDNet, Favorites, and Internet)
-	if(!ServerBrowser()->IsRefreshing())
+	if(pMatchedInfo)
 	{
-		ServerBrowser()->Refresh(ServerBrowser()->GetCurrentType());
+		m_AutoJoinLastPlayers = pMatchedInfo->m_NumClients;
+		m_AutoJoinLastMax = pMatchedInfo->m_MaxClients > 0 ? pMatchedInfo->m_MaxClients : pMatchedInfo->m_MaxPlayers;
+		if((m_AutoJoinName.empty() || m_AutoJoinName == m_AutoJoinAddr) && pMatchedInfo->m_aName[0] != '\0')
+			m_AutoJoinName = pMatchedInfo->m_aName;
+
+		const bool ClientsHasSlot = pMatchedInfo->m_MaxClients <= 0 || pMatchedInfo->m_NumClients < pMatchedInfo->m_MaxClients;
+		const bool PlayersHasSlot = pMatchedInfo->m_MaxPlayers <= 0 || pMatchedInfo->m_NumPlayers < pMatchedInfo->m_MaxPlayers;
+		if((pMatchedInfo->m_MaxClients > 0 || pMatchedInfo->m_MaxPlayers > 0) && ClientsHasSlot && PlayersHasSlot)
+		{
+			m_AutoJoinConnecting = true;
+			Client()->Connect(m_AutoJoinAddr.c_str());
+			return;
+		}
 	}
 }
 
@@ -100,16 +167,21 @@ void CJustClient::StartAutoJoin(const char *pAddr, const char *pServerName)
 	if(!pAddr || pAddr[0] == '\0')
 		return;
 	m_AutoJoinActive = true;
+	m_AutoJoinConnecting = false;
 	m_AutoJoinAddr = pAddr;
 	m_AutoJoinName = (pServerName && pServerName[0] != '\0') ? pServerName : pAddr;
+	m_AutoJoinHasNetAddr = (net_addr_from_str(&m_AutoJoinNetAddr, pAddr) == 0);
 	m_AutoJoinLastPlayers = 0;
 	m_AutoJoinLastMax = 0;
 	m_AutoJoinNextPoll = 0;
+	m_AutoJoinLastDirectReq = 0;
+	m_AutoJoinLastFullRefresh = 0;
 }
 
 void CJustClient::CancelAutoJoin()
 {
 	m_AutoJoinActive = false;
+	m_AutoJoinConnecting = false;
 }
 
 
@@ -118,10 +190,11 @@ void CJustClient::RenderAutoJoinBanner()
 	if(!m_AutoJoinActive)
 		return;
 
-	BestClientUiTheme::CMenuThemeScope ThemeScope(true);
 	const CUIRect *pScreen = Ui()->Screen();
 	char aBuf[160];
-	if(m_AutoJoinLastMax > 0)
+	if(m_AutoJoinConnecting)
+		str_format(aBuf, sizeof(aBuf), "Auto-Join: Joining %s...", m_AutoJoinName.c_str());
+	else if(m_AutoJoinLastMax > 0)
 		str_format(aBuf, sizeof(aBuf), "Auto-Join: %s (%d/%d)", m_AutoJoinName.c_str(), m_AutoJoinLastPlayers, m_AutoJoinLastMax);
 	else
 		str_format(aBuf, sizeof(aBuf), "Auto-Join: %s", m_AutoJoinName.c_str());
@@ -130,13 +203,14 @@ void CJustClient::RenderAutoJoinBanner()
 	const float TextW = TextRender()->TextWidth(FontSize, aBuf);
 	const bool CanInteract = GameClient()->m_Menus.IsActive();
 	const float CancelW = CanInteract ? 54.0f : 0.0f;
-	const float BoxW = std::min(TextW + CancelW + 22.0f, CanInteract ? 320.0f : (pScreen->w - 20.0f));
+	const float BoxW = std::min(TextW + CancelW + 22.0f, CanInteract ? 340.0f : (pScreen->w - 20.0f));
 	const float BoxH = 20.0f;
 	CUIRect Box = CanInteract
 		? CUIRect{(pScreen->w - BoxW) * 0.5f, 3.0f, BoxW, BoxH}
 		: CUIRect{10.0f, pScreen->h - BoxH - 10.0f, BoxW, BoxH};
 
-	BestClientUiTheme::DrawUiMainPanel(&Box, ColorRGBA(0.0f, 0.0f, 0.0f, 0.72f), false, IGraphics::CORNER_ALL, 5.0f);
+	// Default DDNet style translucent panel
+	Box.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.5f), IGraphics::CORNER_ALL, 5.0f);
 	CUIRect Inner = Box;
 	Inner.Margin(3.0f, &Inner);
 

@@ -282,15 +282,20 @@ void CJustClient::ShutdownDiscordRpc()
 
 void CJustClient::UpdateDiscordRpc()
 {
-	const int64_t Now = time_get();
-	const int64_t Freq = time_freq();
-
 	if(!g_Config.m_JcDiscordRpc)
 	{
 		if(m_DiscordPipe >= 0)
 			ShutdownDiscordRpc();
 		return;
 	}
+
+	// Throttle IPC polling to 5 Hz instead of running recv() syscalls 15,000 times/sec at ultra-high FPS
+	static int64_t s_NextDiscordPoll = 0;
+	const int64_t Now = time_get();
+	if(Now < s_NextDiscordPoll)
+		return;
+	const int64_t Freq = time_freq();
+	s_NextDiscordPoll = Now + Freq / 5;
 
 	const char *pConfiguredAppId = (g_Config.m_JcDiscordAppId[0] != '\0') ? g_Config.m_JcDiscordAppId : JUSTCLIENT_DISCORD_DEFAULT_APP_ID;
 	if(m_DiscordPipe >= 0 && m_DiscordActiveAppId != pConfiguredAppId)

@@ -62,10 +62,13 @@ static const int s_aBestclientLeaves[] = {
 	SETTINGS_NAV_LEAF_BC_INFO,
 };
 static const int s_aJustclientLeaves[] = {
+	SETTINGS_NAV_LEAF_JC_INPUT,
 	SETTINGS_NAV_LEAF_JC_VISUALS,
-	SETTINGS_NAV_LEAF_JC_GAMEPLAY,
-	SETTINGS_NAV_LEAF_JC_OTHERS,
+	SETTINGS_NAV_LEAF_JC_CAMERAS,
+	SETTINGS_NAV_LEAF_JC_MEDIA,
+	SETTINGS_NAV_LEAF_JC_SOCIAL,
 	SETTINGS_NAV_LEAF_JC_CONFIG,
+	SETTINGS_NAV_LEAF_JC_INFO,
 };
 static const int s_aHiddenLeaves[] = {
 	SETTINGS_NAV_LEAF_HD_RANDOM_INFO,
@@ -182,21 +185,33 @@ SSettingsLeafTarget LeafTarget(int Leaf)
 		Target.m_SettingsPage = CMenus::SETTINGS_BESTCLIENT;
 		Target.m_BestClientTab = BC_TAB_INFO;
 		break;
-	case SETTINGS_NAV_LEAF_JC_VISUALS:
+	case SETTINGS_NAV_LEAF_JC_INPUT:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 0;
 		break;
-	case SETTINGS_NAV_LEAF_JC_GAMEPLAY:
+	case SETTINGS_NAV_LEAF_JC_VISUALS:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 1;
 		break;
-	case SETTINGS_NAV_LEAF_JC_OTHERS:
+	case SETTINGS_NAV_LEAF_JC_CAMERAS:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 2;
 		break;
-	case SETTINGS_NAV_LEAF_JC_CONFIG:
+	case SETTINGS_NAV_LEAF_JC_MEDIA:
 		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
 		Target.m_JustClientTab = 3;
+		break;
+	case SETTINGS_NAV_LEAF_JC_SOCIAL:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 4;
+		break;
+	case SETTINGS_NAV_LEAF_JC_CONFIG:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 5;
+		break;
+	case SETTINGS_NAV_LEAF_JC_INFO:
+		Target.m_SettingsPage = CMenus::SETTINGS_JUSTCLIENT;
+		Target.m_JustClientTab = 6;
 		break;
 	case SETTINGS_NAV_LEAF_HD_RANDOM_INFO:
 		Target.m_SettingsPage = CMenus::SETTINGS_HIDDEN;
@@ -223,14 +238,14 @@ int GroupForLeaf(int Leaf)
 		return SETTINGS_NAV_GROUP_TCLIENT;
 	if(Leaf >= SETTINGS_NAV_LEAF_BC_VISUALS && Leaf <= SETTINGS_NAV_LEAF_BC_INFO)
 		return SETTINGS_NAV_GROUP_BESTCLIENT;
-	if(Leaf >= SETTINGS_NAV_LEAF_JC_VISUALS && Leaf <= SETTINGS_NAV_LEAF_JC_CONFIG)
+	if(Leaf >= SETTINGS_NAV_LEAF_JC_INPUT && Leaf <= SETTINGS_NAV_LEAF_JC_INFO)
 		return SETTINGS_NAV_GROUP_JUSTCLIENT;
 	if(Leaf >= SETTINGS_NAV_LEAF_HD_RANDOM_INFO && Leaf <= SETTINGS_NAV_LEAF_HD_SETTINGS)
 		return SETTINGS_NAV_GROUP_HIDDEN;
 	return SETTINGS_NAV_GROUP_DDNET;
 }
 
-bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags)
+bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags, int JcTabFlags)
 {
 	if(Leaf >= SETTINGS_NAV_LEAF_TC_SETTINGS && Leaf <= SETTINGS_NAV_LEAF_TC_INFO)
 	{
@@ -244,6 +259,11 @@ bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags)
 	}
 	if(Leaf == SETTINGS_NAV_LEAF_BC_CONFIGS)
 		return !IsFlagSet(BcTabFlags, BC_TAB_CONFIGS);
+	if(Leaf >= SETTINGS_NAV_LEAF_JC_INPUT && Leaf <= SETTINGS_NAV_LEAF_JC_CONFIG)
+	{
+		const int Tab = Leaf - SETTINGS_NAV_LEAF_JC_INPUT;
+		return !IsFlagSet(JcTabFlags, Tab);
+	}
 	return true;
 }
 
@@ -282,13 +302,16 @@ int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int JustC
 		default: return SETTINGS_NAV_LEAF_BC_VISUALS;
 		}
 	case CMenus::SETTINGS_JUSTCLIENT:
-		if(JustClientTab == 1)
-			return SETTINGS_NAV_LEAF_JC_GAMEPLAY;
-		if(JustClientTab == 2)
-			return SETTINGS_NAV_LEAF_JC_OTHERS;
-		if(JustClientTab == 3)
-			return SETTINGS_NAV_LEAF_JC_CONFIG;
-		return SETTINGS_NAV_LEAF_JC_VISUALS;
+		switch(JustClientTab)
+		{
+		case 1: return SETTINGS_NAV_LEAF_JC_VISUALS;
+		case 2: return SETTINGS_NAV_LEAF_JC_CAMERAS;
+		case 3: return SETTINGS_NAV_LEAF_JC_MEDIA;
+		case 4: return SETTINGS_NAV_LEAF_JC_SOCIAL;
+		case 5: return SETTINGS_NAV_LEAF_JC_CONFIG;
+		case 6: return SETTINGS_NAV_LEAF_JC_INFO;
+		default: return SETTINGS_NAV_LEAF_JC_INPUT;
+		}
 	case CMenus::SETTINGS_HIDDEN:
 		switch(HiddenTab)
 		{
@@ -484,10 +507,13 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 		case SETTINGS_NAV_LEAF_BC_OTHERS: return BcLocalize("Others");
 		case SETTINGS_NAV_LEAF_BC_CONFIGS: return BcLocalize("Configs");
 		case SETTINGS_NAV_LEAF_BC_INFO: return BcLocalize("Info");
-		case SETTINGS_NAV_LEAF_JC_VISUALS: return "Visuals";
-		case SETTINGS_NAV_LEAF_JC_GAMEPLAY: return "Gameplay";
-		case SETTINGS_NAV_LEAF_JC_OTHERS: return "Others";
+		case SETTINGS_NAV_LEAF_JC_INPUT: return "Input & Latency";
+		case SETTINGS_NAV_LEAF_JC_VISUALS: return "Visuals & FX";
+		case SETTINGS_NAV_LEAF_JC_CAMERAS: return "Cameras & Map";
+		case SETTINGS_NAV_LEAF_JC_MEDIA: return "Clips & Audio";
+		case SETTINGS_NAV_LEAF_JC_SOCIAL: return "Social & QoL";
 		case SETTINGS_NAV_LEAF_JC_CONFIG: return "Config";
+		case SETTINGS_NAV_LEAF_JC_INFO: return "Info";
 		case SETTINGS_NAV_LEAF_HD_RANDOM_INFO: return "Randomizer";
 		case SETTINGS_NAV_LEAF_HD_FAKE_PING: return "Fake Ping";
 		case SETTINGS_NAV_LEAF_HD_SETTINGS: return "Settings";
@@ -500,7 +526,7 @@ void CMenus::RenderSettingsNavNewStyle(CUIRect &TabBar)
 		for(int i = 0; i < Count; ++i)
 		{
 			const int Leaf = pLeaves[i];
-			if(!IsLeafVisible(Leaf, g_Config.m_TcTClientSettingsTabs, g_Config.m_BcBestClientSettingsTabs))
+			if(!IsLeafVisible(Leaf, g_Config.m_TcTClientSettingsTabs, g_Config.m_BcBestClientSettingsTabs, g_Config.m_JcSettingsTabs))
 				continue;
 			pOut[OutCount++] = Leaf;
 		}

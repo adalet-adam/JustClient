@@ -279,6 +279,28 @@ public:
 
 	void FindDataDirectory(const char *pArgv0)
 	{
+		// Prefer argv[0]/data when PWD's data/ is a source tree missing compiled Vulkan shaders
+		if(fs_is_dir("data/mapres") && !fs_is_file("data/shader/vulkan/prim.vert.spv"))
+		{
+			unsigned int Pos = ~0U;
+			for(unsigned i = 0; pArgv0[i]; i++)
+				if(pArgv0[i] == '/' || pArgv0[i] == '\\')
+					Pos = i;
+
+			if(Pos < IO_MAX_PATH_LENGTH)
+			{
+				char aBuf[IO_MAX_PATH_LENGTH];
+				char aDir[IO_MAX_PATH_LENGTH];
+				str_copy(aDir, pArgv0, Pos + 1);
+				str_format(aBuf, sizeof(aBuf), "%s/data/shader/vulkan/prim.vert.spv", aDir);
+				if(fs_is_file(aBuf))
+				{
+					str_format(m_aDatadir, sizeof(m_aDatadir), "%s/data", aDir);
+					return;
+				}
+			}
+		}
+
 		// 1) use data-dir in PWD if present
 		if(fs_is_dir("data/mapres"))
 		{

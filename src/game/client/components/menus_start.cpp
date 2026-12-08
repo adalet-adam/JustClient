@@ -61,86 +61,31 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 	const auto RenderLinkButtons = [&](CUIRect Area, bool TwoColumn) {
 		if(TwoColumn)
 		{
-			CUIRect Row1, Row2, LeftBtn, RightBtn;
-			Area.HSplitTop(20.0f, &Row1, &Area);
-			Area.HSplitTop(5.0f, nullptr, &Area);
-			Area.HSplitTop(20.0f, &Row2, nullptr);
+			CUIRect Row1, LeftBtn, RightBtn;
+			Area.HSplitTop(20.0f, &Row1, nullptr);
 
 			Row1.VSplitMid(&LeftBtn, &RightBtn, 5.0f);
 			static CButtonContainer s_DiscordButton;
-			if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, BcLocalize("Discord"), 0, &LeftBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
-				Client()->ViewLink("https://discord.gg/bestclient");
+			if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, Localize("Discord"), 0, &LeftBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
+				Client()->ViewLink("https://discord.gg/NYeshFcJUM");
 
-			static CButtonContainer s_TelegramButton;
-			if(GameClient()->m_Menus.DoButton_Menu(&s_TelegramButton, BcLocalize("Telegram"), 0, &RightBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
-				Client()->ViewLink("https://t.me/bestddnet");
-
-			Row2.VSplitMid(&LeftBtn, &RightBtn, 5.0f);
-			static CButtonContainer s_CheckUpdateButton;
-			if(GameClient()->m_Menus.DoButton_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &LeftBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
-			{
-#if defined(CONF_AUTOUPDATE)
-				Updater()->CheckForUpdate();
-#endif
-			}
-
-			static CButtonContainer s_TryLightButton;
-			if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &RightBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
-				Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
-			{
-				BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
-				CornerNew.m_FontSize = 8.0f;
-				CornerNew.m_Rounding = 3.0f;
-				CUIRect NewBadge;
-				NewBadge.h = 11.0f;
-				NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
-				NewBadge.x = RightBtn.x + RightBtn.w - NewBadge.w + 2.0f;
-				NewBadge.y = RightBtn.y - 4.0f;
-				BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
-			}
+			static CButtonContainer s_GitHubButton;
+			if(GameClient()->m_Menus.DoButton_Menu(&s_GitHubButton, Localize("GitHub"), 0, &RightBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f)))
+				Client()->ViewLink("https://github.com/adalet-adam/JustClient");
 			return;
 		}
 
 		CUIRect ExtMenu = Area;
 		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
 		static CButtonContainer s_DiscordButton;
-		if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, BcLocalize("Discord"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
-			Client()->ViewLink("https://discord.gg/bestclient");
+		if(GameClient()->m_Menus.DoButton_Menu(&s_DiscordButton, Localize("Discord"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+			Client()->ViewLink("https://discord.gg/NYeshFcJUM");
 
 		ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
 		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-		static CButtonContainer s_TelegramButton;
-		if(GameClient()->m_Menus.DoButton_Menu(&s_TelegramButton, BcLocalize("Telegram"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
-			Client()->ViewLink("https://t.me/bestddnet");
-
-		ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
-		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-		static CButtonContainer s_CheckUpdateButton;
-		if(GameClient()->m_Menus.DoButton_Menu(&s_CheckUpdateButton, BcLocalize("Check update"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f))) // bestclient
-		{
-#if defined(CONF_AUTOUPDATE)
-			Updater()->CheckForUpdate();
-#endif
-		}
-
-		// bestclient
-		ExtMenu.HSplitBottom(5.0f, &ExtMenu, nullptr);
-		ExtMenu.HSplitBottom(20.0f, &ExtMenu, &Button);
-		static CButtonContainer s_TryLightButton;
-		if(GameClient()->m_Menus.DoButton_Menu(&s_TryLightButton, BcLocalize("Try Light"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
-			Client()->ViewLink("https://github.com/BestProjectTeam/BestClient-Light");
-		{
-			BcMenuBadges::SBadge CornerNew = BcMenuBadges::New;
-			CornerNew.m_FontSize = 8.0f;
-			CornerNew.m_Rounding = 3.0f;
-			CUIRect NewBadge;
-			NewBadge.h = 11.0f;
-			NewBadge.w = TextRender()->TextWidth(CornerNew.m_FontSize, CornerNew.m_pText) + 8.0f;
-			NewBadge.x = Button.x + Button.w - NewBadge.w + 2.0f;
-			NewBadge.y = Button.y - 4.0f;
-			BcMenuBadges::DrawAt(Graphics(), Ui(), TextRender(), NewBadge, CornerNew);
-		}
-		// bestclient
+		static CButtonContainer s_GitHubButton;
+		if(GameClient()->m_Menus.DoButton_Menu(&s_GitHubButton, Localize("GitHub"), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+			Client()->ViewLink("https://github.com/adalet-adam/JustClient");
 	};
 
 	if(!FriendLobby)
@@ -374,7 +319,7 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 
 	if(FriendLobby)
 	{
-		CUIRect LinksArea = {LeftColX, SettingsButton.y + SettingsButton.h + 32.0f, LeftColW, 45.0f};
+		CUIRect LinksArea = {LeftColX, SettingsButton.y + SettingsButton.h + 24.0f, LeftColW, 20.0f};
 		RenderLinkButtons(LinksArea, true);
 
 		CUIRect QuitButton = {LeftColX + (LeftColW - 36.0f) * 0.5f, LinksArea.y + LinksArea.h + 12.0f, 36.0f, 36.0f};
@@ -428,7 +373,7 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 			CUIRect VersionLine1, VersionLine2;
 			VersionText.HSplitTop(16.0f, &VersionLine1, &VersionLine2);
 			char aVersionBuf[96];
-			str_format(aVersionBuf, sizeof(aVersionBuf), "JustClient • DDNet %s", GAME_RELEASE_VERSION);
+			str_format(aVersionBuf, sizeof(aVersionBuf), "JustClient %s • DDNet %s", JUSTCLIENT_VERSION, GAME_RELEASE_VERSION);
 			char aSubBuf[96];
 			str_format(aSubBuf, sizeof(aSubBuf), "TClient %s • BestClient %s", TCLIENT_VERSION, BESTCLIENT_VERSION);
 			Ui()->DoLabel(&VersionLine1, aVersionBuf, 11.0f, TEXTALIGN_MR);
@@ -436,25 +381,30 @@ void CMenusStart::RenderStartMenu(CUIRect MainView)
 		}
 		else
 		{
-			MainView.HSplitBottom(74.0f, nullptr, &CurVersion);
+			MainView.HSplitBottom(92.0f, nullptr, &CurVersion);
 			CurVersion.VSplitRight(40.0f, &CurVersion, nullptr);
 			CurVersion.HSplitTop(20.0f, &ConsoleButton, &CurVersion);
 			CurVersion.HSplitTop(5.0f, nullptr, &CurVersion);
 			ConsoleButton.VSplitRight(40.0f, nullptr, &ConsoleButton);
 
-			CUIRect VersionLine1, VersionLine2, VersionLine3;
+			CUIRect VersionLine0, VersionLine1, VersionLine2, VersionLine3;
+			CurVersion.HSplitTop(16.0f, &VersionLine0, &CurVersion);
+			CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
 			CurVersion.HSplitTop(16.0f, &VersionLine1, &CurVersion);
 			CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
 			CurVersion.HSplitTop(16.0f, &VersionLine2, &CurVersion);
 			CurVersion.HSplitTop(2.0f, nullptr, &CurVersion);
 			CurVersion.HSplitTop(16.0f, &VersionLine3, &CurVersion);
 
+			char aJustClientBuf[64];
 			char aDDNetBuf[64];
 			char aTClientBuf[64];
 			char aBestClientBuf[64];
+			str_format(aJustClientBuf, sizeof(aJustClientBuf), "JustClient %s", JUSTCLIENT_VERSION);
 			str_format(aDDNetBuf, sizeof(aDDNetBuf), "DDNet %s", GAME_RELEASE_VERSION);
 			str_format(aTClientBuf, sizeof(aTClientBuf), "TClient %s", TCLIENT_VERSION);
 			str_format(aBestClientBuf, sizeof(aBestClientBuf), "BestClient %s", BESTCLIENT_VERSION);
+			Ui()->DoLabel(&VersionLine0, aJustClientBuf, 14.0f, TEXTALIGN_MR);
 			Ui()->DoLabel(&VersionLine1, aDDNetBuf, 14.0f, TEXTALIGN_MR);
 			Ui()->DoLabel(&VersionLine2, aTClientBuf, 14.0f, TEXTALIGN_MR);
 			Ui()->DoLabel(&VersionLine3, aBestClientBuf, 14.0f, TEXTALIGN_MR);

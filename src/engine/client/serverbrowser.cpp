@@ -627,7 +627,7 @@ void CServerBrowser::Filter()
 		{
 			// bestclient
 			if((!g_Config.m_BrFilterFriends || Info.m_FriendState != IFriends::FRIEND_NO) &&
-				(!g_Config.m_BrFilterBestclient || Info.m_HasBestClientPlayers))
+				(!g_Config.m_JcSeeBestClientPlayers || !g_Config.m_BrFilterBestclient || Info.m_HasBestClientPlayers))
 			// bestclient
 			{
 				m_NumSortedPlayers += Info.m_NumFilteredPlayers;
@@ -667,7 +667,7 @@ int CServerBrowser::SortHash() const
 	i |= g_Config.m_BrFilterConnectingPlayers << 15;
 	i |= g_Config.m_BrFilterLogin << 16;
 	// bestclient
-	i |= g_Config.m_BrFilterBestclient << 17;
+	i |= (g_Config.m_JcSeeBestClientPlayers ? g_Config.m_BrFilterBestclient : 0) << 17;
 	// bestclient
 	return i;
 }
@@ -1193,6 +1193,14 @@ void CServerBrowser::RequestImpl(const NETADDR &Addr, CServerEntry *pEntry, int 
 void CServerBrowser::RequestCurrentServer(const NETADDR &Addr) const
 {
 	RequestImpl(Addr, nullptr, nullptr, nullptr, false);
+}
+
+void CServerBrowser::RequestServerInfo(const NETADDR &Addr)
+{
+	CServerEntry *pEntry = Find(Addr);
+	if(!pEntry)
+		pEntry = Add(&Addr, 1);
+	RequestImpl(Addr, pEntry, nullptr, nullptr, false);
 }
 
 void CServerBrowser::RequestCurrentServerWithRandomToken(const NETADDR &Addr, int *pBasicToken, int *pToken) const

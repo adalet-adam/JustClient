@@ -85,6 +85,7 @@ generate_shader_file("" "" "prim.vert" "prim.vert.spv")
 
 generate_shader_file("-DTW_TEXTURED" "" "prim.frag" "prim_textured.frag.spv")
 generate_shader_file("-DTW_TEXTURED" "" "prim.vert" "prim_textured.vert.spv")
+generate_shader_file("" "" "colorgrade.frag" "colorgrade.frag.spv")
 
 generate_shader_file("" "" "prim3d.frag" "prim3d.frag.spv")
 generate_shader_file("" "" "prim3d.vert" "prim3d.vert.spv")

@@ -110,6 +110,7 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 	m_LastClipEnable = false;
 	m_pPrimitiveProgram = new CGLSLPrimitiveProgram;
 	m_pPrimitiveProgramTextured = new CGLSLPrimitiveProgram;
+	m_pColorGradeProgram = new CGLSLPrimitiveProgram;
 	m_pTileProgram = new CGLSLTileProgram;
 	m_pTileProgramTextured = new CGLSLTileProgram;
 	m_pPrimitive3DProgram = new CGLSLPrimitiveProgram;
@@ -168,6 +169,24 @@ bool CCommandProcessorFragment_OpenGL3_3::Cmd_Init(const SCommand_Init *pCommand
 
 		m_pPrimitiveProgramTextured->m_LocPos = m_pPrimitiveProgramTextured->GetUniformLoc("gPos");
 		m_pPrimitiveProgramTextured->m_LocTextureSampler = m_pPrimitiveProgramTextured->GetUniformLoc("gTextureSampler");
+	}
+	{
+		CGLSL PrimitiveVertexShader;
+		CGLSL ColorGradeFragmentShader;
+		ShaderCompiler.AddDefine("TW_TEXTURED", "");
+		PrimitiveVertexShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/prim.vert", GL_VERTEX_SHADER);
+		ColorGradeFragmentShader.LoadShader(&ShaderCompiler, pCommand->m_pStorage, "shader/colorgrade.frag", GL_FRAGMENT_SHADER);
+		ShaderCompiler.ClearDefines();
+
+		m_pColorGradeProgram->CreateProgram();
+		m_pColorGradeProgram->AddShader(&PrimitiveVertexShader);
+		m_pColorGradeProgram->AddShader(&ColorGradeFragmentShader);
+		m_pColorGradeProgram->LinkProgram();
+
+		UseProgram(m_pColorGradeProgram);
+
+		m_pColorGradeProgram->m_LocPos = m_pColorGradeProgram->GetUniformLoc("gPos");
+		m_pColorGradeProgram->m_LocTextureSampler = m_pColorGradeProgram->GetUniformLoc("gTextureSampler");
 	}
 
 	{
@@ -521,6 +540,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 
 	m_pPrimitiveProgram->DeleteProgram();
 	m_pPrimitiveProgramTextured->DeleteProgram();
+	if(m_pColorGradeProgram)
+		m_pColorGradeProgram->DeleteProgram();
 	m_pBorderTileProgram->DeleteProgram();
 	m_pBorderTileProgramTextured->DeleteProgram();
 	m_pQuadProgram->DeleteProgram();
@@ -541,6 +562,8 @@ void CCommandProcessorFragment_OpenGL3_3::Cmd_Shutdown(const SCommand_Shutdown *
 	// clean up everything
 	delete m_pPrimitiveProgram;
 	delete m_pPrimitiveProgramTextured;
+	delete m_pColorGradeProgram;
+	m_pColorGradeProgram = nullptr;
 	delete m_pBorderTileProgram;
 	delete m_pBorderTileProgramTextured;
 	delete m_pQuadProgram;

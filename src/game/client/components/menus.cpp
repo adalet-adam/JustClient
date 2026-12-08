@@ -2324,14 +2324,58 @@ void CMenus::RenderPopupFullscreen(CUIRect Screen)
 	{
 		Box.HSplitBottom(20.f, &Box, &Part);
 		Box.HSplitBottom(24.f, &Box, &Part);
-		Part.VMargin(120.0f, &Part);
 
-		static CButtonContainer s_Button;
-		if(DoButton_Menu(&s_Button, pButtonText, 0, &Part) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
+		const bool IsServerFullPopup = m_Popup == POPUP_DISCONNECTED &&
+			Client()->ErrorString()[0] != '\0' &&
+			str_find_nocase(Client()->ErrorString(), "full") != nullptr &&
+			Client()->ConnectAddressString()[0] != '\0';
+
+		// If Auto-Join is already actively sniping and a raced connect bounced back "Server is full", auto-dismiss popup
+		if(IsServerFullPopup && GameClient()->m_JustClient.IsAutoJoinActive())
 		{
-			if(m_Popup == POPUP_DISCONNECTED && Client()->ReconnectTime() > 0)
-				Client()->SetReconnectTime(0);
+			Client()->SetReconnectTime(0);
 			m_Popup = POPUP_NONE;
+		}
+		else if(IsServerFullPopup)
+		{
+			Part.VMargin(80.0f, &Part);
+			CUIRect LeftBtn, RightBtn;
+			Part.VSplitMid(&LeftBtn, &RightBtn, 20.0f);
+
+			static CButtonContainer s_Button;
+			if(DoButton_Menu(&s_Button, pButtonText, 0, &LeftBtn) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+			{
+				if(Client()->ReconnectTime() > 0)
+					Client()->SetReconnectTime(0);
+				m_Popup = POPUP_NONE;
+			}
+
+			static CButtonContainer s_AutoJoinBtn;
+			if(DoButton_Menu(&s_AutoJoinBtn, "Auto Join", 0, &RightBtn) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
+			{
+				Client()->SetReconnectTime(0);
+				const char *pAddr = Client()->ConnectAddressString();
+				const char *pName = pAddr;
+				if(const CServerBrowser::CServerEntry *pEntry = ServerBrowser()->Find(Client()->ServerAddress()))
+				{
+					if(pEntry->m_GotInfo && pEntry->m_Info.m_aName[0] != '\0')
+						pName = pEntry->m_Info.m_aName;
+				}
+				GameClient()->m_JustClient.StartAutoJoin(pAddr, pName);
+				m_Popup = POPUP_NONE;
+			}
+		}
+		else
+		{
+			Part.VMargin(120.0f, &Part);
+
+			static CButtonContainer s_Button;
+			if(DoButton_Menu(&s_Button, pButtonText, 0, &Part) || Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE) || Ui()->ConsumeHotkey(CUi::HOTKEY_ENTER))
+			{
+				if(m_Popup == POPUP_DISCONNECTED && Client()->ReconnectTime() > 0)
+					Client()->SetReconnectTime(0);
+				m_Popup = POPUP_NONE;
+			}
 		}
 	}
 

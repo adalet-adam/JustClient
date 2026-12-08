@@ -102,7 +102,10 @@ public:
 
 	// Instant Clip / Medal Alternative
 	void SaveClip(bool ExportGif = false);
+	void ExportClip(const char *pDemoRelPath, const char *pClipName, bool AsGif);
+	bool IsExportingClip() const { return m_ClipExportActive || m_GifConverting.load(); }
 	void OpenClipsFolder();
+	void OpenVideosFolder();
 	void RefreshClipList();
 	const std::vector<SClipEntry> &Clips() const { return m_vClips; }
 	IGraphics::CTextureHandle GetClipThumbnail(size_t Index);
@@ -304,6 +307,8 @@ private:
 	void UpdateLagMetrics();
 	void UpdateFreezeAndSession();
 	void UpdateAutoJoin();
+	void UpdateClipExport();
+	void RebuildEmissiveMapTiles();
 	bool IsCurrentServerKoG() const;
 	void UpdateKogAutoLogin();
 
@@ -385,8 +390,17 @@ private:
 		float m_CoreAlpha;
 		float m_HaloAlpha;
 	};
+	struct SEmissiveMapTile
+	{
+		vec2 m_Pos;
+		float m_Radius;
+		ColorRGBA m_Color;
+		float m_CoreAlpha;
+		float m_HaloAlpha;
+	};
 	std::vector<SBloomPoint> m_vBloomPoints;
 	std::vector<SBloomBeam> m_vBloomBeams;
+	std::vector<SEmissiveMapTile> m_vEmissiveMapTiles;
 	bool m_FxHasPrevLocal = false;
 	vec2 m_FxPrevLocalPos = vec2(0.0f, 0.0f);
 	vec2 m_FxPrevLocalVel = vec2(0.0f, 0.0f);
@@ -407,17 +421,40 @@ private:
 
 	// Auto-Join state
 	bool m_AutoJoinActive = false;
+	bool m_AutoJoinHasNetAddr = false;
+	bool m_AutoJoinConnecting = false;
+	NETADDR m_AutoJoinNetAddr = {};
 	std::string m_AutoJoinAddr;
 	std::string m_AutoJoinName;
 	int m_AutoJoinLastPlayers = 0;
 	int m_AutoJoinLastMax = 0;
 	int64_t m_AutoJoinNextPoll = 0;
+	int64_t m_AutoJoinLastDirectReq = 0;
+	int64_t m_AutoJoinLastFullRefresh = 0;
 
-	// Clips & Thumbnails
+	// Clips & Thumbnails & Video/GIF Export
 	std::vector<SClipEntry> m_vClips;
 	bool m_ClipsLoaded = false;
 	int64_t m_PendingClipRefreshTime = 0;
+	bool m_ClipExportActive = false;
+	bool m_ClipExportAsGif = false;
+	bool m_ClipExportStartedVideo = false;
+	int m_ClipExportSavedFps = 60;
+	int m_ClipExportSavedCrf = 18;
+	int m_ClipExportSavedPreset = 5;
+	int m_ClipExportSavedSnd = 1;
+	int m_ClipExportQuality = 1;
+	std::string m_ClipExportTempMp4Full;
+	std::string m_ClipExportOutGifFull;
+	std::string m_ClipExportOutFolder;
+	std::string m_ClipExportDisplayName;
+	std::string m_ClipExportPendingDemoRel;
+	std::string m_ClipExportPendingName;
+	int64_t m_ClipExportPendingStartTime = 0;
+	bool m_ClipExportPendingAsGif = false;
+	std::atomic<bool> m_GifConverting{false};
 	std::atomic<bool> m_GifExportReady{false};
+	std::atomic<bool> m_GifExportFailed{false};
 	std::string m_GifExportPendingPath;
 	std::string m_GifExportPendingFolder;
 

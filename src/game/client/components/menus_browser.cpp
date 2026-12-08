@@ -188,6 +188,9 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	};
 
 	const int NumCols = std::size(s_aCols);
+	const bool ShowBestClientUi = g_Config.m_JcSeeBestClientPlayers != 0;
+	if(!ShowBestClientUi && g_Config.m_BrSort == IServerBrowser::SORT_NUMBESTCLIENT)
+		g_Config.m_BrSort = IServerBrowser::SORT_NUMPLAYERS;
 
 	// do layout
 	for(int i = 0; i < NumCols; i++)
@@ -207,6 +210,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	{
 		if(s_aCols[i].m_Direction == 1)
 		{
+			if(!ShowBestClientUi && (s_aCols[i].m_Id == COL_BESTCLIENT_DEV || s_aCols[i].m_Id == COL_BESTCLIENT))
+			{
+				s_aCols[i].m_Rect = {0.0f, 0.0f, 0.0f, 0.0f};
+				continue;
+			}
 			Headers.VSplitRight(s_aCols[i].m_Width, &Headers, &s_aCols[i].m_Rect);
 			Headers.VSplitRight(2.0f, &Headers, nullptr);
 		}
@@ -223,6 +231,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 	// do headers
 	for(const auto &Col : s_aCols)
 	{
+		if(!ShowBestClientUi && (Col.m_Id == COL_BESTCLIENT_DEV || Col.m_Id == COL_BESTCLIENT))
+			continue;
 		int Checked = g_Config.m_BrSort == Col.m_Sort;
 		if(PlayersOrPing && g_Config.m_BrSortOrder == 2 && (Col.m_Sort == IServerBrowser::SORT_NUMPLAYERS || Col.m_Sort == IServerBrowser::SORT_PING))
 			Checked = 2;
@@ -550,6 +560,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			// bestclient
 			else if(Id == COL_BESTCLIENT_DEV)
 			{
+				if(!ShowBestClientUi)
+					continue;
 				const bool HasRegularBestClientPlayers = pItem->m_NumBestClientPlayers > pItem->m_NumBestClientDeveloperPlayers;
 				if(pItem->m_HasBestClientDeveloperPlayers && HasRegularBestClientPlayers)
 				{
@@ -567,6 +579,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			}
 			else if(Id == COL_BESTCLIENT)
 			{
+				if(!ShowBestClientUi)
+					continue;
 				if(pItem->m_HasBestClientPlayers)
 				{
 					const bool HasDeveloperPlayers = pItem->m_HasBestClientDeveloperPlayers;
@@ -949,9 +963,12 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 		g_Config.m_BrFilterFriends ^= 1;
 
 	// bestclient
-	View.HSplitTop(RowHeight, &Button, &View);
-	if(DoButton_CheckBox(&g_Config.m_BrFilterBestclient, Localize("Show BestClient only"), g_Config.m_BrFilterBestclient, &Button))
-		ToggleBestClientServerFilter();
+	if(g_Config.m_JcSeeBestClientPlayers)
+	{
+		View.HSplitTop(RowHeight, &Button, &View);
+		if(DoButton_CheckBox(&g_Config.m_BrFilterBestclient, Localize("Show BestClient only"), g_Config.m_BrFilterBestclient, &Button))
+			ToggleBestClientServerFilter();
+	}
 	// bestclient
 
 	View.HSplitTop(RowHeight, &Button, &View);
@@ -2494,11 +2511,23 @@ enum
 
 void CMenus::RenderServerbrowserTabBar(CUIRect TabBar)
 {
+	const bool ShowBestClientTab = g_Config.m_JcSeeBestClientPlayers != 0;
+	if(!ShowBestClientTab && g_Config.m_UiToolboxPage == UI_TOOLBOX_PAGE_BESTCLIENT)
+		g_Config.m_UiToolboxPage = UI_TOOLBOX_PAGE_INFO;
+
 	// bestclient
 	CUIRect FilterTabButton, InfoTabButton, BestClientTabButton, FriendsTabButton;
-	TabBar.VSplitLeft(TabBar.w / 4.0f, &FilterTabButton, &TabBar);
-	TabBar.VSplitLeft(TabBar.w / 3.0f, &InfoTabButton, &TabBar);
-	TabBar.VSplitLeft(TabBar.w / 2.0f, &BestClientTabButton, &FriendsTabButton);
+	if(ShowBestClientTab)
+	{
+		TabBar.VSplitLeft(TabBar.w / 4.0f, &FilterTabButton, &TabBar);
+		TabBar.VSplitLeft(TabBar.w / 3.0f, &InfoTabButton, &TabBar);
+		TabBar.VSplitLeft(TabBar.w / 2.0f, &BestClientTabButton, &FriendsTabButton);
+	}
+	else
+	{
+		TabBar.VSplitLeft(TabBar.w / 3.0f, &FilterTabButton, &TabBar);
+		TabBar.VSplitLeft(TabBar.w / 2.0f, &InfoTabButton, &FriendsTabButton);
+	}
 	// bestclient
 
 	const ColorRGBA ColorActive = ColorRGBA(0.0f, 0.0f, 0.0f, 0.3f);
@@ -2508,6 +2537,8 @@ void CMenus::RenderServerbrowserTabBar(CUIRect TabBar)
 	{
 		const int Direction = Input()->ShiftIsPressed() ? -1 : 1;
 		g_Config.m_UiToolboxPage = (g_Config.m_UiToolboxPage + NUM_UI_TOOLBOX_PAGES + Direction) % NUM_UI_TOOLBOX_PAGES;
+		if(!ShowBestClientTab && g_Config.m_UiToolboxPage == UI_TOOLBOX_PAGE_BESTCLIENT)
+			g_Config.m_UiToolboxPage = (g_Config.m_UiToolboxPage + NUM_UI_TOOLBOX_PAGES + Direction) % NUM_UI_TOOLBOX_PAGES;
 	}
 
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
@@ -2528,13 +2559,16 @@ void CMenus::RenderServerbrowserTabBar(CUIRect TabBar)
 	GameClient()->m_Tooltips.DoToolTip(&s_InfoTabButton, &InfoTabButton, Localize("Server info"));
 
 	// bestclient
-	static CButtonContainer s_BestClientTabButton;
-	if(DoButton_MenuTab(&s_BestClientTabButton, "", g_Config.m_UiToolboxPage == UI_TOOLBOX_PAGE_BESTCLIENT, &BestClientTabButton, IGraphics::CORNER_T, &m_aAnimatorsSmallPage[SMALL_TAB_BROWSER_BESTCLIENT], &ColorInactive, &ColorActive))
+	if(ShowBestClientTab)
 	{
-		g_Config.m_UiToolboxPage = UI_TOOLBOX_PAGE_BESTCLIENT;
+		static CButtonContainer s_BestClientTabButton;
+		if(DoButton_MenuTab(&s_BestClientTabButton, "", g_Config.m_UiToolboxPage == UI_TOOLBOX_PAGE_BESTCLIENT, &BestClientTabButton, IGraphics::CORNER_T, &m_aAnimatorsSmallPage[SMALL_TAB_BROWSER_BESTCLIENT], &ColorInactive, &ColorActive))
+		{
+			g_Config.m_UiToolboxPage = UI_TOOLBOX_PAGE_BESTCLIENT;
+		}
+		RenderCenteredBestClientTabIcon(Graphics(), BestClientTabButton, ColorRGBA(1.0f, 1.0f, 1.0f, 0.95f));
+		GameClient()->m_Tooltips.DoToolTip(&s_BestClientTabButton, &BestClientTabButton, Localize("BestClient"));
 	}
-	RenderCenteredBestClientTabIcon(Graphics(), BestClientTabButton, ColorRGBA(1.0f, 1.0f, 1.0f, 0.95f));
-	GameClient()->m_Tooltips.DoToolTip(&s_BestClientTabButton, &BestClientTabButton, Localize("BestClient"));
 	// bestclient
 
 	static CButtonContainer s_FriendsTabButton;
@@ -2562,7 +2596,10 @@ void CMenus::RenderServerbrowserToolBox(CUIRect ToolBox)
 		return;
 	// bestclient
 	case UI_TOOLBOX_PAGE_BESTCLIENT:
-		RenderServerbrowserBestClient(ToolBox);
+		if(g_Config.m_JcSeeBestClientPlayers)
+			RenderServerbrowserBestClient(ToolBox);
+		else
+			RenderServerbrowserInfo(ToolBox);
 		return;
 	// bestclient
 	case UI_TOOLBOX_PAGE_FRIENDS:

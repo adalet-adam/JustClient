@@ -46,16 +46,67 @@
 
 void CJustClient::AddBloomPoint(vec2 Pos, float Radius, ColorRGBA Color, float CoreAlpha, float HaloAlpha)
 {
-	if(m_InPipRender || !g_Config.m_JcBloom || m_vBloomPoints.size() >= 512)
+	if(m_InPipRender || !g_Config.m_JcBloom || m_vBloomPoints.size() >= 2048)
 		return;
 	m_vBloomPoints.push_back({Pos, Radius, Color, CoreAlpha, HaloAlpha});
 }
 
 void CJustClient::AddBloomBeam(vec2 From, vec2 To, float CoreHalfW, float HaloHalfW, ColorRGBA Color, float CoreAlpha, float HaloAlpha)
 {
-	if(m_InPipRender || !g_Config.m_JcBloom || m_vBloomBeams.size() >= 256)
+	if(m_InPipRender || !g_Config.m_JcBloom || m_vBloomBeams.size() >= 512)
 		return;
 	m_vBloomBeams.push_back({From, To, CoreHalfW, HaloHalfW, Color, CoreAlpha, HaloAlpha});
+}
+
+void CJustClient::RebuildEmissiveMapTiles()
+{
+	m_vEmissiveMapTiles.clear();
+	const int MapW = Collision()->GetWidth();
+	const int MapH = Collision()->GetHeight();
+	if(MapW <= 0 || MapH <= 0)
+		return;
+
+	const CTile *pGame = Collision()->GameLayer();
+	const CTeleTile *pTele = Collision()->TeleLayer();
+	const CSpeedupTile *pSpeedup = Collision()->SpeedupLayer();
+
+	for(int y = 0; y < MapH; ++y)
+	{
+		for(int x = 0; x < MapW; ++x)
+		{
+			const int Idx = y * MapW + x;
+			const vec2 TilePos((float)x * 32.0f + 16.0f, (float)y * 32.0f + 16.0f);
+
+			if(pGame)
+			{
+				const unsigned char Tile = pGame[Idx].m_Index;
+				if(Tile == TILE_FINISH)
+					m_vEmissiveMapTiles.push_back({TilePos, 32.0f, ColorRGBA(1.0f, 0.84f, 0.34f, 1.0f), 0.24f, 0.11f});
+				else if(Tile == TILE_START)
+					m_vEmissiveMapTiles.push_back({TilePos, 30.0f, ColorRGBA(0.36f, 0.96f, 0.56f, 1.0f), 0.20f, 0.09f});
+			}
+
+			if(pTele)
+			{
+				const unsigned char TType = pTele[Idx].m_Type;
+				if(TType == TILE_TELEIN || TType == TILE_TELEINWEAPON || TType == TILE_TELEINHOOK)
+					m_vEmissiveMapTiles.push_back({TilePos, 34.0f, ColorRGBA(0.30f, 0.72f, 1.0f, 1.0f), 0.26f, 0.12f});
+				else if(TType == TILE_TELEINEVIL)
+					m_vEmissiveMapTiles.push_back({TilePos, 34.0f, ColorRGBA(0.98f, 0.34f, 0.50f, 1.0f), 0.28f, 0.13f});
+				else if(TType == TILE_TELEOUT)
+					m_vEmissiveMapTiles.push_back({TilePos, 30.0f, ColorRGBA(0.45f, 0.88f, 1.0f, 1.0f), 0.20f, 0.09f});
+			}
+
+			if(pSpeedup && pSpeedup[Idx].m_Force > 0)
+			{
+				m_vEmissiveMapTiles.push_back({TilePos, 30.0f, ColorRGBA(0.38f, 0.92f, 1.0f, 1.0f), 0.22f, 0.10f});
+			}
+		}
+	}
+
+	std::sort(m_vEmissiveMapTiles.begin(), m_vEmissiveMapTiles.end(), [](const SEmissiveMapTile &A, const SEmissiveMapTile &B) {
+		return A.m_Pos.x < B.m_Pos.x;
+	});
 }
 
 void CJustClient::RenderBloomPass()
@@ -76,16 +127,19 @@ void CJustClient::RenderBloomPass()
 	}
 
 	const float Strength = std::clamp(g_Config.m_JcBloomStrength, 10, 150) / 100.0f;
-	const float RadiusMul = std::clamp(g_Config.m_JcBloomRadius, 50, 150) / 100.0f;
-	const float HdrBoost = g_Config.m_JcVulkanHdr ? 1.18f : 1.0f;
+	const float Zoom = std::max(GameClient()->m_Camera.m_Zoom, 0.25f);
+	// Gently keep bloom readable on zoom-out instead of shrinking into invisible sub-pixels
+	const float ZoomRadiusComp = std::clamp(std::sqrt(std::max(Zoom, 1.0f)), 1.0f, 2.0f);
+	const float RadiusMul = (std::clamp(g_Config.m_JcBloomRadius, 50, 150) / 100.0f) * ZoomRadiusComp;
+	const float HdrBoost = g_Config.m_JcVulkanHdr ? 1.15f : 1.0f;
 	const float EffStrength = Strength * HdrBoost;
 
 	const CScreenRect WorldScreen = Graphics()->MapScreenToWorld(
 		GameClient()->m_Camera.m_Center.x, GameClient()->m_Camera.m_Center.y,
-		100.0f, 100.0f, 100.0f, 0.0f, 0.0f, Graphics()->ScreenAspect(), GameClient()->m_Camera.m_Zoom);
+		100.0f, 100.0f, 100.0f, 0.0f, 0.0f, Graphics()->ScreenAspect(), Zoom);
 	Graphics()->MapScreen(WorldScreen);
 
-	const float Pad = 160.0f * RadiusMul;
+	const float Pad = 180.0f * RadiusMul;
 	const float ViewL = WorldScreen.m_TopLeft.x - Pad;
 	const float ViewR = WorldScreen.m_BottomRight.x + Pad;
 	const float ViewT = WorldScreen.m_TopLeft.y - Pad;
@@ -100,7 +154,7 @@ void CJustClient::RenderBloomPass()
 	Graphics()->QuadsBegin();
 	Graphics()->QuadsSetRotation(0.0f);
 
-	// 1. Continuous Gaussian Beam Ribbons (Lasers — zero dots/beading along the entire beam!)
+	// 1. Continuous Gaussian Beam Ribbons (Lasers)
 	if(!m_vBloomBeams.empty())
 	{
 		Graphics()->QuadsSetSubsetFree(
@@ -142,7 +196,7 @@ void CJustClient::RenderBloomPass()
 		Graphics()->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
 	}
 
-	// Dual-layer circular optical Gaussian bloom helper
+	// Dual-layer circular Gaussian bloom helper
 	auto EmitBloom = [&](vec2 Pos, float BaseRadius, ColorRGBA Col, float CoreAlpha, float HaloAlpha) {
 		const float R1 = BaseRadius * RadiusMul;
 		const float R2 = BaseRadius * 2.25f * RadiusMul;
@@ -162,66 +216,46 @@ void CJustClient::RenderBloomPass()
 		}
 	};
 
-	// 2. Exact Same-Frame Zero-Lag Projectiles, Rockets, Pickups & Laser Endpoints from CItems
+	// 2. Projectiles, Rockets, Pickups & Laser Endpoints from CItems
 	for(const auto &Pt : m_vBloomPoints)
 	{
 		if(InView(Pt.m_Pos))
 			EmitBloom(Pt.m_Pos, Pt.m_Radius, Pt.m_Color, Pt.m_CoreAlpha, Pt.m_HaloAlpha);
 	}
 
-	// 3. Visible Map Emissive Tiles (Teleporters, Finish/Start lines, Speedup boosters)
-	const int MapW = Collision()->GetWidth();
-	const int MapH = Collision()->GetHeight();
-	if(MapW > 0 && MapH > 0)
+	// 3. Cached Map Emissive Tiles (Teleporters, Finish/Start, Speedups) — binary-searched by X for O(log N + visible) speed!
+	if(!m_vEmissiveMapTiles.empty())
 	{
-		const int Tx0 = std::clamp((int)std::floor(ViewL / 32.0f), 0, MapW - 1);
-		const int Tx1 = std::clamp((int)std::ceil(ViewR / 32.0f), 0, MapW - 1);
-		const int Ty0 = std::clamp((int)std::floor(ViewT / 32.0f), 0, MapH - 1);
-		const int Ty1 = std::clamp((int)std::ceil(ViewB / 32.0f), 0, MapH - 1);
-
-		if((Tx1 - Tx0) * (Ty1 - Ty0) <= 6500)
+		const bool ZoomedOutTileOpt = Zoom > 1.8f;
+		auto It = std::lower_bound(m_vEmissiveMapTiles.begin(), m_vEmissiveMapTiles.end(), ViewL, [](const SEmissiveMapTile &T, float X) {
+			return T.m_Pos.x < X;
+		});
+		int EmittedTiles = 0;
+		for(; It != m_vEmissiveMapTiles.end() && It->m_Pos.x <= ViewR; ++It)
 		{
-			const CTile *pGame = Collision()->GameLayer();
-			const CTeleTile *pTele = Collision()->TeleLayer();
-			const CSpeedupTile *pSpeedup = Collision()->SpeedupLayer();
-
-			for(int y = Ty0; y <= Ty1; ++y)
+			if(It->m_Pos.y < ViewT || It->m_Pos.y > ViewB)
+				continue;
+			if(ZoomedOutTileOpt)
 			{
-				for(int x = Tx0; x <= Tx1; ++x)
+				const float R = It->m_Radius * 1.45f * RadiusMul;
+				const float A = std::clamp((It->m_CoreAlpha + It->m_HaloAlpha * 0.5f) * EffStrength, 0.0f, 0.85f);
+				if(A > 0.004f)
 				{
-					const int Idx = y * MapW + x;
-					const vec2 TilePos((float)x * 32.0f + 16.0f, (float)y * 32.0f + 16.0f);
-
-					if(pGame)
-					{
-						const unsigned char Tile = pGame[Idx].m_Index;
-						if(Tile == TILE_FINISH)
-							EmitBloom(TilePos, 32.0f, ColorRGBA(1.0f, 0.84f, 0.34f, 1.0f), 0.24f, 0.11f);
-						else if(Tile == TILE_START)
-							EmitBloom(TilePos, 30.0f, ColorRGBA(0.36f, 0.96f, 0.56f, 1.0f), 0.20f, 0.09f);
-					}
-
-					if(pTele)
-					{
-						const unsigned char TType = pTele[Idx].m_Type;
-						if(TType == TILE_TELEIN || TType == TILE_TELEINWEAPON || TType == TILE_TELEINHOOK)
-							EmitBloom(TilePos, 34.0f, ColorRGBA(0.30f, 0.72f, 1.0f, 1.0f), 0.26f, 0.12f);
-						else if(TType == TILE_TELEINEVIL)
-							EmitBloom(TilePos, 34.0f, ColorRGBA(0.98f, 0.34f, 0.50f, 1.0f), 0.28f, 0.13f);
-						else if(TType == TILE_TELEOUT)
-							EmitBloom(TilePos, 30.0f, ColorRGBA(0.45f, 0.88f, 1.0f, 1.0f), 0.20f, 0.09f);
-					}
-
-					if(pSpeedup && pSpeedup[Idx].m_Force > 0)
-					{
-						EmitBloom(TilePos, 30.0f, ColorRGBA(0.38f, 0.92f, 1.0f, 1.0f), 0.22f, 0.10f);
-					}
+					Graphics()->SetColor(It->m_Color.r, It->m_Color.g, It->m_Color.b, A);
+					IGraphics::CQuadItem Q(It->m_Pos.x, It->m_Pos.y, R * 2.0f, R * 2.0f);
+					Graphics()->QuadsDraw(&Q, 1);
 				}
 			}
+			else
+			{
+				EmitBloom(It->m_Pos, It->m_Radius, It->m_Color, It->m_CoreAlpha, It->m_HaloAlpha);
+			}
+			if(++EmittedTiles >= 384)
+				break;
 		}
 	}
 
-	// 4. Players / Tees (Frozen frost halo, Ninja aura, subtle body sheen & latched hook glint)
+	// 4. Frozen frost halo & Ninja aura only (no hook tip glow or generic tee body glow)
 	for(int i = 0; i < MAX_CLIENTS; ++i)
 	{
 		const auto &Cl = GameClient()->m_aClients[i];
@@ -235,28 +269,15 @@ void CJustClient::RenderBloomPass()
 		const bool Ninja = Cl.m_RenderCur.m_Weapon == WEAPON_NINJA;
 		if(Frozen)
 		{
-			EmitBloom(Pos, 40.0f, ColorRGBA(0.42f, 0.88f, 1.0f, 1.0f), 0.38f, 0.18f);
+			EmitBloom(Pos, 38.0f, ColorRGBA(0.42f, 0.88f, 1.0f, 1.0f), 0.34f, 0.16f);
 		}
 		else if(Ninja)
 		{
-			EmitBloom(Pos, 42.0f, ColorRGBA(0.76f, 0.46f, 1.0f, 1.0f), 0.42f, 0.20f);
-		}
-		else
-		{
-			const ColorRGBA BodyCol = Cl.m_RenderInfo.m_ColorBody;
-			EmitBloom(Pos, 32.0f, ColorRGBA(std::max(0.40f, BodyCol.r), std::max(0.40f, BodyCol.g), std::max(0.40f, BodyCol.b), 1.0f), 0.16f, 0.08f);
-		}
-
-		if(Cl.m_RenderCur.m_HookState == HOOK_GRABBED || Cl.m_RenderCur.m_HookState == HOOK_FLYING)
-		{
-			const float HookIntra = Cl.m_IsPredicted ? Client()->PredIntraGameTick(g_Config.m_ClDummy) : Client()->IntraGameTick(g_Config.m_ClDummy);
-			const vec2 HookPos = mix(vec2((float)Cl.m_RenderPrev.m_HookX, (float)Cl.m_RenderPrev.m_HookY), vec2((float)Cl.m_RenderCur.m_HookX, (float)Cl.m_RenderCur.m_HookY), HookIntra);
-			if(InView(HookPos))
-				EmitBloom(HookPos, Cl.m_RenderCur.m_HookState == HOOK_GRABBED ? 26.0f : 18.0f, ColorRGBA(1.0f, 0.80f, 0.38f, 1.0f), 0.42f, 0.19f);
+			EmitBloom(Pos, 40.0f, ColorRGBA(0.76f, 0.46f, 1.0f, 1.0f), 0.38f, 0.18f);
 		}
 	}
 
-	// 5. Active Shockwaves & Explosions get boosted optical bloom
+	// 5. Active Shockwaves & Explosions
 	for(const auto &W : m_vShockwaves)
 	{
 		const float T = std::clamp(W.m_Age / std::max(W.m_Life, 0.01f), 0.0f, 1.0f);
@@ -277,14 +298,14 @@ void CJustClient::RenderHdrPass()
 	if(g_Config.m_JcVulkanHdr == 0)
 		return;
 
-	// Real-time HDR paper-white luminance & contrast pass (instant visual feedback in-game & menus)
+	// Real-time HDR paper-white luminance & contrast pass (zero extra render pass, instant feedback, zero FPS loss)
 	const CUIRect *pScreen = Ui()->Screen();
 	const float Nits = (float)std::clamp(g_Config.m_JcVulkanHdrNits, 80, 1000);
 	Graphics()->TextureClear();
 
 	if(Nits > 200.0f)
 	{
-		// Crisp additive luminance lift (white with small alpha — never opaque black!)
+		// Crisp additive luminance lift
 		const float Lift = std::clamp((Nits - 200.0f) / 800.0f, 0.0f, 1.0f) * 0.06f;
 		Graphics()->BlendAdditive();
 		Graphics()->QuadsBegin();

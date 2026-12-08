@@ -1163,7 +1163,7 @@ public:
 	int GetBestClientSettingsTab() const;
 	void SetTClientSettingsTab(int Tab);
 	int GetTClientSettingsTab() const;
-	void SetJustClientSettingsTab(int Tab) { m_JustClientSettingsTab = std::clamp(Tab, 0, 3); } // JustClient
+	void SetJustClientSettingsTab(int Tab) { m_JustClientSettingsTab = std::clamp(Tab, 0, 6); } // JustClient
 	int GetJustClientSettingsTab() const { return m_JustClientSettingsTab; } // JustClient
 private:
 	int m_JustClientSettingsTab = 0; // JustClient

@@ -98,10 +98,13 @@ static const char *LeafLabel(int Leaf)
 	case SETTINGS_NAV_LEAF_BC_OTHERS: return BcLocalize("Others");
 	case SETTINGS_NAV_LEAF_BC_CONFIGS: return BcLocalize("Configs");
 	case SETTINGS_NAV_LEAF_BC_INFO: return BcLocalize("Info");
-	case SETTINGS_NAV_LEAF_JC_VISUALS: return "Visuals";
-	case SETTINGS_NAV_LEAF_JC_GAMEPLAY: return "Gameplay";
-	case SETTINGS_NAV_LEAF_JC_OTHERS: return "Others";
+	case SETTINGS_NAV_LEAF_JC_INPUT: return "Input & Latency";
+	case SETTINGS_NAV_LEAF_JC_VISUALS: return "Visuals & FX";
+	case SETTINGS_NAV_LEAF_JC_CAMERAS: return "Cameras & Map";
+	case SETTINGS_NAV_LEAF_JC_MEDIA: return "Clips & Audio";
+	case SETTINGS_NAV_LEAF_JC_SOCIAL: return "Social & QoL";
 	case SETTINGS_NAV_LEAF_JC_CONFIG: return "Config";
+	case SETTINGS_NAV_LEAF_JC_INFO: return "Info";
 	default: return Localize("Settings");
 	}
 }
@@ -272,10 +275,13 @@ void RenderCornerButton(CMenus *pMenus, CUi *pUi, CGameClient *pGameClient, IInp
 static void RenderOverviewSections(CMenus *pMenus, CUi *pUi, const CUIRect &Workspace, float &TotalHeight)
 {
 	static const int s_aJcLeaves[] = {
+		SETTINGS_NAV_LEAF_JC_INPUT,
 		SETTINGS_NAV_LEAF_JC_VISUALS,
-		SETTINGS_NAV_LEAF_JC_GAMEPLAY,
-		SETTINGS_NAV_LEAF_JC_OTHERS,
+		SETTINGS_NAV_LEAF_JC_CAMERAS,
+		SETTINGS_NAV_LEAF_JC_MEDIA,
+		SETTINGS_NAV_LEAF_JC_SOCIAL,
 		SETTINGS_NAV_LEAF_JC_CONFIG,
+		SETTINGS_NAV_LEAF_JC_INFO,
 	};
 	static const int s_aBcLeaves[] = {
 		SETTINGS_NAV_LEAF_BC_VISUALS,
@@ -351,7 +357,7 @@ static void RenderOverviewSections(CMenus *pMenus, CUi *pUi, const CUIRect &Work
 		vVisible.reserve(LeafCount);
 		for(int i = 0; i < LeafCount; ++i)
 		{
-			if(IsLeafVisible(pLeaves[i], g_Config.m_TcTClientSettingsTabs, g_Config.m_BcBestClientSettingsTabs))
+			if(IsLeafVisible(pLeaves[i], g_Config.m_TcTClientSettingsTabs, g_Config.m_BcBestClientSettingsTabs, g_Config.m_JcSettingsTabs))
 				vVisible.push_back(pLeaves[i]);
 		}
 

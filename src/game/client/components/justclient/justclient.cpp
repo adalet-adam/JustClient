@@ -147,6 +147,7 @@ void CJustClient::OnReset()
 void CJustClient::OnMapLoad()
 {
 	RebuildSwitchXrayCache();
+	RebuildEmissiveMapTiles();
 	ResetFailReplayBuffer();
 	ResetRopeHooks();
 	m_LastTeleCheckpoint = 0;
@@ -250,6 +251,7 @@ void CJustClient::OnUpdate()
 	UpdateKogAutoLogin();
 	UpdateClipboardConnect();
 	UpdateDiscordRpc();
+	UpdateClipExport();
 
 	if(m_PendingClipRefreshTime > 0 && time_get() >= m_PendingClipRefreshTime)
 	{
@@ -259,13 +261,30 @@ void CJustClient::OnUpdate()
 
 	if(m_GifExportReady.exchange(false))
 	{
-		ShowToast("Clip exported!", m_GifExportPendingPath.c_str(), m_GifExportPendingFolder.c_str(), true, 9.0f);
+		GameClient()->m_Sounds.Play(CSounds::CHN_GUI, SOUND_PICKUP_ARMOR, 1.0f);
+		ShowToast("GIF Exported!", m_GifExportPendingPath.c_str(), m_GifExportPendingFolder.c_str(), true, 9.0f);
 	}
 }
 
 
 void CJustClient::RenderWorldEffects()
 {
+	const bool AnyWorldFx =
+		g_Config.m_JcBloom ||
+		g_Config.m_JcFreezeHeatmap ||
+		g_Config.m_JcFreezeTrajectory ||
+		g_Config.m_JcSwitchXray ||
+		g_Config.m_JcTpPeek ||
+		(g_Config.m_JcRopeHook && g_Config.m_JcRopeHookRecoil) ||
+		!m_vShockwaves.empty() ||
+		!m_vSparks.empty() ||
+		m_FrozenTrajTimer > 0.0f;
+	if(!AnyWorldFx)
+	{
+		m_vBloomPoints.clear();
+		m_vBloomBeams.clear();
+		return;
+	}
 	if(!m_GlowTex.IsValid() || !m_RingTex.IsValid())
 		InitFxTextures();
 	const CScreenRect PrevScreen = Graphics()->GetScreen();

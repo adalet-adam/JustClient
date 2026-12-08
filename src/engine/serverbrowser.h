@@ -422,6 +422,7 @@ public:
 	virtual void CleanFilters() = 0;
 
 	virtual CServerEntry *Find(const NETADDR &Addr) = 0;
+	virtual void RequestServerInfo(const NETADDR &Addr) = 0;
 	virtual int GetCurrentType() = 0;
 	virtual const char *GetTutorialServer() = 0;
 	// bestclient

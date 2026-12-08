@@ -410,58 +410,6 @@ static CCommandBuffer::SCommand_Texture_Create LoadTextureCreateCommand(int Text
 	return Cmd;
 }
 
-static void ApplyJustClientColorGrading(uint8_t *pRgba, size_t PixelCount)
-{
-	if(!pRgba || (g_Config.m_JcVulkanVibrance <= 0 && g_Config.m_JcVulkanHdr == 0))
-		return;
-	const float VibStrength = std::clamp(g_Config.m_JcVulkanVibrance, 0, 100) / 100.0f;
-	const bool HdrOn = g_Config.m_JcVulkanHdr != 0;
-	const float NitsScale = HdrOn ? std::clamp(g_Config.m_JcVulkanHdrNits, 80, 1000) / 250.0f : 1.0f;
-	const float Boost = VibStrength * 0.65f + (HdrOn ? 0.22f : 0.0f);
-	for(size_t i = 0; i < PixelCount; ++i)
-	{
-		uint8_t *p = pRgba + i * 4;
-		if(p[3] == 0)
-			continue;
-		float R = p[0] * (1.0f / 255.0f);
-		float G = p[1] * (1.0f / 255.0f);
-		float B = p[2] * (1.0f / 255.0f);
-
-		if(HdrOn)
-		{
-			// S-curve contrast & highlight headroom expansion scaled by HDR paper-white nits
-			auto HdrCurve = [NitsScale](float V) -> float {
-				const float Mid = V - 0.5f;
-				const float Contrast = std::clamp(V + Mid * (0.18f * std::clamp(NitsScale, 0.5f, 2.0f)), 0.0f, 1.0f);
-				const float Highlight = Contrast > 0.55f ? (Contrast - 0.55f) * std::clamp((NitsScale - 0.7f) * 0.45f, -0.15f, 0.55f) : 0.0f;
-				return std::clamp(Contrast + Highlight, 0.0f, 1.0f);
-			};
-			R = HdrCurve(R);
-			G = HdrCurve(G);
-			B = HdrCurve(B);
-		}
-
-		if(Boost > 0.001f)
-		{
-			const float MaxC = std::max(R, std::max(G, B));
-			const float MinC = std::min(R, std::min(G, B));
-			const float Sat = MaxC - MinC;
-			if(Sat > 0.001f)
-			{
-				const float Luma = 0.299f * R + 0.587f * G + 0.114f * B;
-				const float Factor = 1.0f + Boost * (1.0f - Sat);
-				R = std::clamp(Luma + (R - Luma) * Factor, 0.0f, 1.0f);
-				G = std::clamp(Luma + (G - Luma) * Factor, 0.0f, 1.0f);
-				B = std::clamp(Luma + (B - Luma) * Factor, 0.0f, 1.0f);
-			}
-		}
-
-		p[0] = (uint8_t)std::clamp((int)std::lround(R * 255.0f), 0, 255);
-		p[1] = (uint8_t)std::clamp((int)std::lround(G * 255.0f), 0, 255);
-		p[2] = (uint8_t)std::clamp((int)std::lround(B * 255.0f), 0, 255);
-	}
-}
-
 IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRaw(const CImageInfo &Image, int Flags, const char *pTexName)
 {
 	LoadTextureAddWarning(Image.m_Width, Image.m_Height, Flags, pTexName);
@@ -478,8 +426,6 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRaw(const CImageInfo &I
 	{
 		log_warn("graphics", "Converted image '%s' to RGBA, consider making its file format RGBA.", pTexName ? pTexName : "(no name)");
 	}
-	if((g_Config.m_JcVulkanVibrance > 0 || g_Config.m_JcVulkanHdr != 0) && pTmpData)
-		ApplyJustClientColorGrading(pTmpData, Image.m_Width * Image.m_Height);
 	Cmd.m_pData = pTmpData;
 
 	AddCmd(Cmd);
@@ -504,8 +450,6 @@ IGraphics::CTextureHandle CGraphics_Threaded::LoadTextureRawMove(CImageInfo &Ima
 
 	IGraphics::CTextureHandle TextureHandle = FindFreeTextureIndex();
 	CCommandBuffer::SCommand_Texture_Create Cmd = LoadTextureCreateCommand(TextureHandle.Id(), Image.m_Width, Image.m_Height, Flags);
-	if((g_Config.m_JcVulkanVibrance > 0 || g_Config.m_JcVulkanHdr != 0) && Image.m_pData)
-		ApplyJustClientColorGrading(Image.m_pData, Image.m_Width * Image.m_Height);
 	Cmd.m_pData = Image.m_pData;
 	Image.m_pData = nullptr;
 	Image.Free();

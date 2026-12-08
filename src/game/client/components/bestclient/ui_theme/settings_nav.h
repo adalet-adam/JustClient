@@ -45,10 +45,13 @@ enum ESettingsNavLeaf
 	SETTINGS_NAV_LEAF_BC_OTHERS,
 	SETTINGS_NAV_LEAF_BC_CONFIGS,
 	SETTINGS_NAV_LEAF_BC_INFO,
+	SETTINGS_NAV_LEAF_JC_INPUT,
 	SETTINGS_NAV_LEAF_JC_VISUALS,
-	SETTINGS_NAV_LEAF_JC_GAMEPLAY,
-	SETTINGS_NAV_LEAF_JC_OTHERS,
+	SETTINGS_NAV_LEAF_JC_CAMERAS,
+	SETTINGS_NAV_LEAF_JC_MEDIA,
+	SETTINGS_NAV_LEAF_JC_SOCIAL,
 	SETTINGS_NAV_LEAF_JC_CONFIG,
+	SETTINGS_NAV_LEAF_JC_INFO,
 	SETTINGS_NAV_LEAF_HD_RANDOM_INFO,
 	SETTINGS_NAV_LEAF_HD_FAKE_PING,
 	SETTINGS_NAV_LEAF_HD_SETTINGS,
@@ -67,7 +70,7 @@ struct SSettingsLeafTarget
 SSettingsLeafTarget LeafTarget(int Leaf);
 int LeafFromState(int SettingsPage, int TClientTab, int BestClientTab, int JustClientTab = 0, int HiddenTab = 0);
 int GroupForLeaf(int Leaf);
-bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags);
+bool IsLeafVisible(int Leaf, int TcTabFlags, int BcTabFlags, int JcTabFlags = 0);
 
 void ApplyLeaf(CMenus *pMenus, int Leaf);
 
